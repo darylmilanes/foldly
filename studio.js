@@ -5,7 +5,7 @@ const newPiece=()=>({name:'Free Fold',style:{...prefs},moves:[]})
 const libraryKey='foldly-studio',draftKey='foldly-draft'
 const library=JSON.parse(localStorage.getItem(libraryKey)||'[]')
 let piece=JSON.parse(localStorage.getItem(draftKey)||'null')||newPiece()
-let layers=squareSheet(),yaw=0,tilt=0,spin=false,solo=false,hand=null,animating=false,token=0
+let layers=squareSheet(),spin=false,solo=false,hand=null,animating=false,token=0
 const rad=Math.PI/180
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const g=sheet.getContext('2d')
@@ -41,27 +41,50 @@ function settled(base,move){
 function rebuild(){
  layers=piece.moves.reduce(settled,squareSheet())
 }
-function camera(stack){
- const points=stack.flatMap(l=>l[0])
- const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
- const x=(Math.min(...xs)+Math.max(...xs))/2,y=(Math.min(...ys)+Math.max(...ys))/2
- const c=Math.cos(yaw),s=Math.sin(yaw),a=Math.cos(tilt),b=Math.sin(tilt)
- const zoom=Math.min(3,44/Math.max(...points.map(([u,v])=>Math.max(Math.abs((u-x)*c-(v-y)*s),Math.abs((u-x)*s+(v-y)*c))),1))
- return {
-  project:([u,v,z=0])=>[50+zoom*((u-x)*c-(v-y)*s),50+zoom*(((u-x)*s+(v-y)*c)*a-z*b)],
-  inverse:([u,v])=>[x+((u-50)*c+(v-50)*s/a)/zoom,y+(-(u-50)*s+(v-50)*c/a)/zoom]
+// Apply each drag about screen axes, even after the paper has flipped.
+const identity=()=>[[1,0,0],[0,1,0],[0,0,1]]
+let basis=identity()
+function turn(base,dx,dy){
+ const theta=Math.hypot(dx,dy)
+ if(theta<1e-9)return base
+ const u=-dy/theta,v=dx/theta,c=Math.cos(theta),s=Math.sin(theta),k=1-c
+ const rot=[[c+k*u*u,k*u*v,v*s],[k*u*v,c+k*v*v,-u*s],[-v*s,u*s,c]]
+ return rot.map(row=>[0,1,2].map(j=>row.reduce((sum,n,i)=>sum+n*base[i][j],0)))
+}
+function camera(stack,rotated=spin){
+ const pts=stack.flatMap(l=>l[0]),axis=rotated?basis:identity()
+ const center=[0,1,2].map(i=>{
+  const values=pts.map(p=>p[i]||0)
+  return (Math.max(...values)+Math.min(...values))/2
+ })
+ const radius=Math.max(1,...pts.map(([x,y,z=0])=>rotated?
+  Math.hypot(x-center[0],y-center[1],z-center[2]):Math.max(Math.abs(x-center[0]),Math.abs(y-center[1]))))
+ const zoom=Math.min(3,45/radius)
+ function project([x,y,z=0]){
+  const [u,v,d]=axis.map(([a,b,c])=>a*(x-center[0])+b*(y-center[1])+c*(z-center[2]))
+  return [50+zoom*u,50+zoom*v,d]
  }
+ return {project,inverse:([u,v])=>[center[0]+(u-50)/zoom,center[1]+(v-50)/zoom]}
 }
 function paint(stack=layers,angle=0,target=g,style=piece.style,cam=camera(layers)){
  const size=target.canvas.width/100
  target.setTransform(size,0,0,size,0,0)
  target.clearRect(0,0,100,100)
  const colors=palettes[style.color]||['#768bc6','#ed9981']
- stack.forEach(([poly,side,moving],i)=>{
+ const panels=stack.map(([poly,side,moving],i)=>{
   const z=Math.min(i,30)*.055
   const path=poly.map(([x,y,h=0])=>cam.project([x,y,h+z]))
+  const depth=path.reduce((sum,p)=>sum+p[2],0)/path.length
+  const winding=path.reduce((sum,[x,y],j)=>{
+   const [u,v]=path[(j+1)%path.length]
+   return sum+x*v-y*u
+  },0)
+  return {path,depth,side:spin&&target.canvas!==sheet?side:winding<0?1:0,moving}
+ })
+ panels.sort((a,b)=>a.depth-b.depth)
+ panels.forEach(({path,side,moving})=>{
   target.save();target.beginPath()
-  path.forEach(p=>target.lineTo(...p));target.closePath()
+  path.forEach(([x,y])=>target.lineTo(x,y));target.closePath()
   target.shadowColor='#1a234247';target.shadowOffsetY=size*(moving?2.4:1);target.shadowBlur=size*(moving?3:1.1)
   target.fillStyle=colors[side];target.fill();target.shadowColor='transparent'
   const gradient=target.createLinearGradient(16,10,66,94)
@@ -80,17 +103,7 @@ function inspect(){
  const stack=piece.moves.slice(0,-1).reduce(settled,squareSheet())
  const angle=degreesValue*rad
  const frame=hinge(stack,piece.moves.at(-1),angle)
- // Center the full projection, including the raised edge at steep angles.
- const points=frame.flatMap(([poly])=>poly.map(([x,y,z=0])=>[
-  x*Math.cos(yaw)-y*Math.sin(yaw),
-  (x*Math.sin(yaw)+y*Math.cos(yaw))*Math.cos(tilt)-z*Math.sin(tilt)
- ]))
- const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
- const cx=(Math.max(...xs)+Math.min(...xs))/2,cy=(Math.max(...ys)+Math.min(...ys))/2
- const scale=Math.min(3,86/Math.max(Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys),1))
- const cam={project:([x,y,z=0])=>[50+scale*(x*Math.cos(yaw)-y*Math.sin(yaw)-cx),
-  50+scale*((x*Math.sin(yaw)+y*Math.cos(yaw))*Math.cos(tilt)-z*Math.sin(tilt)-cy)]}
- paint(frame,angle,g,piece.style,cam)
+ paint(frame,angle,g,piece.style,camera(frame))
 }
 foldAngle.oninput=()=>{inspect();sync()}
 function sync(message){
@@ -103,7 +116,7 @@ function sync(message){
  desk.classList.toggle('rotating',spin)
  turns.hidden=!spin
  for(const b of turns.children)b.disabled=animating||!!hand
- notice.textContent=message||(spin?'Slide one thumb to turn. Tap an arrow for a small turn.':solo?'Drag a single top panel across its crease.':'Drag any point on the paper to its new position.')
+ notice.textContent=message||(spin?'Swipe up, down or sideways to flip. Keep swiping to see the back.':solo?'Drag a single top panel across its crease.':'Drag any point on the paper to its new position.')
  crease.setAttribute('aria-pressed',!spin);orbit.setAttribute('aria-pressed',spin)
  scope.textContent=solo?'Top panel':'All layers'
  for(const b of [crease,orbit,flat,reverse,scope,again,fresh,keep,printSheet,archive])b.disabled=animating||!!hand
@@ -115,7 +128,7 @@ function persist(){
 }
 function refresh(message){foldAngle.value=180;inspect();sync(message);persist()}
 function load(item){
- piece=JSON.parse(JSON.stringify(item));yaw=tilt=0;spin=solo=false
+ piece=JSON.parse(JSON.stringify(item));basis=identity();spin=solo=false
  rebuild();refresh()
 }
 function coords(e){
@@ -129,13 +142,13 @@ sheet.onpointerdown=e=>{
  while(index>=0&&!contains(layers[index][0],start))index--
  if(!spin&&index<0){sync('Start your drag on the paper.');return}
  sheet.setPointerCapture(e.pointerId)
- hand={id:e.pointerId,pos,start,cam,index:solo?index:-1,yaw,tilt};sync()
+ hand={id:e.pointerId,pos,start,cam,index:solo?index:-1,basis};sync()
 }
 sheet.onpointermove=e=>{
  if(!hand||hand.id!==e.pointerId)return
  const pos=coords(e),[x,y]=hand.pos
  if(spin){
-  yaw=hand.yaw+(pos[0]-x)*2.15*rad;tilt=clamp(hand.tilt+(y-pos[1])*1.25*rad,-68*rad,68*rad)
+  basis=turn(hand.basis,(pos[0]-x)*2.4*rad,(pos[1]-y)*2.4*rad)
   inspect();return
  }
  hand.move=null
@@ -159,10 +172,10 @@ sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
  if(!move||e.type!=='pointerup'){if(!spin&&e.type==='pointerup')melody(false);inspect();sync(spin?undefined:'Drag across the sheet to make a crease.');return}
  layers=settled(layers,move);piece.moves.push(move);rustle();refresh()
 }
-crease.onclick=()=>{spin=false;yaw=tilt=0;paint();sync()}
+crease.onclick=()=>{spin=false;basis=identity();paint();sync()}
 orbit.onclick=()=>{
  spin=true
- if(!tilt)tilt=34*rad
+
  if(piece.moves.length&&+foldAngle.value===180)foldAngle.value=120
  inspect();sync()
 }
@@ -177,14 +190,25 @@ for(const button of [orbit,flat,crease]){
 }
 for(const button of turns.children)button.onclick=()=>{
  const [x,y]=button.dataset.turn.split(',').map(Number)
- yaw+=x*15*rad;tilt=clamp(tilt+y*12*rad,-68*rad,68*rad)
+ basis=turn(basis,x*15*rad,-y*15*rad)
  inspect();sync()
 }
 document.addEventListener('paperstyle',()=>{piece.style={...prefs};inspect();persist()})
-flat.onclick=()=>{yaw=tilt=0;spin=false;paint();sync()}
+flat.onclick=()=>{basis=identity();spin=false;paint();sync()}
 scope.onclick=()=>{solo=!solo;spin=false;paint();sync()}
 reverse.onclick=()=>{piece.moves.pop();rebuild();refresh()}
-fresh.onclick=()=>{if(!piece.moves.length||confirm('Start a new sheet? Unsaved folds will be lost.'))load(newPiece())}
+function ask(title,note,action){
+ decisionTitle.textContent=title;decisionNote.textContent=note
+ decisionYes.textContent=action;decisionYes.dataset.remove=action==='Delete'
+ decision.returnValue=''
+ return new Promise(resolve=>{
+  decision.addEventListener('close',()=>resolve(decision.returnValue==='yes'),{once:true})
+  decision.showModal()
+ })
+}
+fresh.onclick=async()=>{
+ if(!piece.moves.length||await ask('Start a new sheet?','Your unsaved folds will be lost.','Start new'))load(newPiece())
+}
 again.onclick=()=>{
  const id=++token
  animating=true;sync('Replaying your folds…')
@@ -222,11 +246,17 @@ function list(){
   const row=document.createElement('article'),pic=document.createElement('canvas'),open=document.createElement('button'),remove=document.createElement('button')
   pic.width=pic.height=160
   const stack=item.moves.reduce(settled,squareSheet())
-  paint(stack,0,pic.getContext('2d'),item.style,camera(stack))
+  paint(stack,0,pic.getContext('2d'),item.style,camera(stack,false))
   open.textContent=item.name+' · '+item.moves.length+' folds'
-  open.onclick=()=>{if(piece.moves.length&&!confirm('Replace the current draft with this saved sequence?'))return;load(item);vault.close()}
+  open.onclick=async()=>{
+   if(piece.moves.length&&!await ask('Open this creation?','This will replace your current draft.','Open'))return
+   load(item);vault.close()
+  }
   remove.textContent='Delete'
-  remove.onclick=()=>{if(confirm('Delete this saved copy?')){library.splice(i,1);localStorage.setItem(libraryKey,JSON.stringify(library));list()}}
+  remove.onclick=async()=>{
+   if(!await ask('Delete this creation?',item.name+' will be removed from this device.','Delete'))return
+   library.splice(i,1);localStorage.setItem(libraryKey,JSON.stringify(library));list()
+  }
   row.append(pic,open,remove);savedList.append(row)
  })
 }

@@ -25,6 +25,14 @@ puzzles.push(
  ['Bear Cub',diamond,[...ears,[32,32,32,49],[50,75,50,66],[50,70.5,50,65]],'#a76b51','#eec399']
 )
 expandFigures(puzzles,diamond,square)
+// Keep the original IDs stable for saved puzzles and daily progress.
+puzzles.push(
+ ['Fortune Tile',diamond,[[6,50,50,50],[94,50,50,50],[50,6,50,50],[50,94,50,50],
+  [28,28,50,50],[72,28,50,50],[28,72,50,50],[72,72,50,50]],'#5878ad','#f2bb6c'],
+ ['Royal Crest',square,[[10,90,50,50],[90,90,50,50],[10,10,36,36],[90,10,64,36],
+  [10,42,36,42],[90,42,64,42],[50,10,50,50],[50,90,50,68],[50,30,50,50]],'#785694','#efad87']
+)
+const order=[...Array.from({length:15},(_,i)=>i),30,...Array.from({length:15},(_,i)=>i+15),31]
 const ctx=paper.getContext('2d'), key='foldly-v1'
 ctx.scale(12,12)
 let data=JSON.parse(localStorage.getItem(key)||'{"level":0,"step":0,"wins":[],"mute":false}')
@@ -52,27 +60,28 @@ function dayNumber(date=new Date()){
  return Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000)
 }
 const dailyIndex=day=>((day*7)%30+30)%30
-const tier=i=>tiers[Math.floor(i%15/5)]
+const legendary=(i=data.level)=>i===30||i===31
+const tier=i=>legendary(i)?'Legendary':tiers[Math.floor(i%15/5)]
 const guided=()=>data.mode==='library'
 const visibleGuide=()=>tier(data.level)==='Beginner'
-const difficult=()=>tier(data.level)==='Difficult'
-const unlocked=i=>i===0||data.wins.includes(i)||data.wins.includes(i-1)||data.legacy===i
-const number=i=>String(i+1).padStart(2,'0')
+const difficult=()=>legendary()||tier(data.level)==='Difficult'
+const unlocked=i=>i===0||data.wins.includes(i)||data.wins.includes(i===30?14:i===31?29:i-1)||data.legacy===i
+const number=i=>String(order.indexOf(i)+1).padStart(2,'0')
 data.sessions??={};data.days??=[];data.album??={}
 if(!data.mode){data.mode='library';data.legacy=data.level}
 if(!['library','daily'].includes(data.mode))Object.assign(data,{mode:'library',level:0,step:0},data.sessions.library||{})
 data.history??=[]
 function storeRun(){
- const {level,mode,step,day,history,solved}=data
- data.sessions[mode]={level,mode,step,day,history,solved}
+ const {level,mode,step,day,history,solved,submitted}=data
+ data.sessions[mode]={level,mode,step,day,history,solved,submitted}
  save()
 }
 function begin(i,mode,reset=false){
  if(busy||drag||(mode==='library'&&!unlocked(i)))return
  storeRun()
  const old=data.sessions[mode]
- const resume=!reset&&old?.level===i&&old.step<puzzles[i][2].length&&(mode!=='daily'||old.day===dayNumber())
- Object.assign(data,{mode,level:i,step:0,day:dayNumber(),history:[],solved:false},resume?old:{})
+ const resume=!reset&&old?.level===i&&(old.step<puzzles[i][2].length||legendary(i)&&!old.solved)&&(mode!=='daily'||old.day===dayNumber())
+ Object.assign(data,{mode,level:i,step:0,day:dayNumber(),history:[],solved:false,submitted:false},resume?old:{})
  if(data.history.length!==data.step)data.history=puzzles[i][2].slice(0,data.step)
  prepareAudio();gallery.hidden=home.hidden=desk.hidden=true;game.hidden=false
  board.classList.remove('complete','arrive')
@@ -139,18 +148,20 @@ function showGallery(){
  if(busy||drag)return
  selectTab(false);storeRun();menu.close();home.hidden=game.hidden=desk.hidden=true;gallery.hidden=false
  levels.replaceChildren()
- progress.textContent=data.wins.length===30?'All 30 complete · Pick a figure to fold again.':data.wins.length+' of 30 complete · Finish a figure to unlock the next.'
- puzzles.forEach(([name],i)=>{
-  if(i%5===0){
+ progress.textContent=data.wins.length===32?'All 32 complete · Pick a figure to fold again.':data.wins.length+' of 32 complete · Finish a figure to unlock the next.'
+ order.forEach(i=>{
+  const [name]=puzzles[i]
+  if(i%5===0||legendary(i)){
    const heading=document.createElement('h3')
-   heading.textContent=(i<15?'Series 1':'Series 2')+' · '+tier(i)
+   heading.textContent=(i<15||i===30?'Series 1':'Series 2')+' · '+tier(i)
    levels.append(heading)
   }
   const button=document.createElement('button'),pic=document.createElement('canvas'),state=document.createElement('em')
   const run=data.sessions.library
-  const current=run?.level===i&&run.step<puzzles[i][2].length
+  const current=run?.level===i&&(run.step<puzzles[i][2].length||legendary(i)&&!run.solved)
   button.disabled=!unlocked(i)
   if(current)button.className='current'
+  if(legendary(i))button.classList.add('legendary')
   state.textContent=number(i)+' · '+(button.disabled?'Locked':current&&run.step?'Resume':data.wins.includes(i)?'Done ✓':'Play')
   pic.width=pic.height=216;preview(pic,i)
   button.append(state,pic,name)
@@ -199,7 +210,7 @@ for(const [key,label,options] of [
    setTheme();save();preview(sample,data.level)
    if(!game.hidden){render();if(!goal.hidden)preview(goal,data.level)}
    else if(!desk.hidden)document.dispatchEvent(new Event('paperstyle'))
-   else {refreshDaily();levels.querySelectorAll('canvas').forEach((canvas,i)=>preview(canvas,i))}
+   else {refreshDaily();levels.querySelectorAll('canvas').forEach((canvas,i)=>preview(canvas,order[i]))}
   }
   choices.append(button)
  })
@@ -240,7 +251,7 @@ function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step,
  ctx.clearRect(0,0,100,100)
  let layers=[[shape,0]]
  for(let i=0;i<s;i++)layers=cut(layers,live?data.history[i]||moves[i]:moves[i],1)
- if(m)layers=cut(layers,m,t)
+ if(m&&(!live||!legendary()||t>0))layers=cut(layers,m,t)
  const shift=offset(s+pan,level)
  if(ctx.canvas!==paper){
   const points=layers.flatMap(l=>l[0])
@@ -275,7 +286,23 @@ function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step,
  }
  // Paint the actual crease above the print, clipped to each panel.
  // Separate paths avoid winding cancellation between overlapping layers.
- if(live&&m&&!busy&&t===0&&!visibleGuide()){
+ if(live&&m&&!busy&&t===0&&legendary()){
+  // All creases have equal emphasis, with no upcoming-fold highlight.
+  ctx.save();ctx.beginPath()
+  for(const [poly] of layers){
+   const points=poly.slice()
+   if(points.reduce((sum,[x,y],i)=>{const [u,v]=poly[(i+1)%poly.length];return sum+x*v-y*u},0)<0)points.reverse()
+   ctx.moveTo(...points[0]);points.slice(1).forEach(p=>ctx.lineTo(...p));ctx.closePath()
+  }
+  ctx.clip();ctx.beginPath()
+  for(const [x,y,u,v] of moves){
+   const len=Math.hypot(u-x,v-y),dx=(u-x)*150/len,dy=(v-y)*150/len
+   ctx.moveTo((x+u)/2-dy,(y+v)/2+dx);ctx.lineTo((x+u)/2+dy,(y+v)/2-dx)
+  }
+  ctx.strokeStyle='#fff';ctx.lineWidth=1.12;ctx.stroke()
+  ctx.strokeStyle='#223455';ctx.lineWidth=.54;ctx.stroke();ctx.restore()
+ }
+ if(live&&m&&!busy&&t===0&&!visibleGuide()&&!legendary()){
   const [x,y,u,v]=m,dx=u-x,dy=v-y,l=Math.hypot(dx,dy)
   const midX=(x+u)/2,midY=(y+v)/2
   for(const [poly,,moving] of layers){
@@ -342,26 +369,28 @@ function celebrate(){
 const red='rgba(238,43,62,.78)',green='rgba(25,174,99,.78)'
 const movesFor=()=>puzzles[data.level][2]
 const currentLayers=()=>data.history.reduce((ls,m)=>cut(ls,m,1),[[puzzles[data.level][1],0]])
-const failed=()=>difficult()&&data.step===movesFor().length&&!data.solved
+const failed=()=>difficult()&&(!legendary()||data.submitted)&&data.step===movesFor().length&&!data.solved
 function render(){
- const moves=movesFor(),done=data.step===moves.length,wrong=failed()
+ const moves=movesFor(),full=data.step===moves.length,done=full&&(!legendary()||data.submitted),wrong=failed()
+ submitFold.hidden=!legendary()||done
+ submitFold.disabled=!full
  showGuide(moves[data.step])
  if(!done||wrong){board.classList.remove('complete');burst.replaceChildren()}
  save();titleText.textContent=puzzles[data.level][0]
- count.textContent=(guided()?number(data.level):'DAILY')+' · '+tier(data.level).toUpperCase()+' · '+(done?(wrong?'TRY AGAIN':'COMPLETE'):'FOLD '+(data.step+1)+' OF '+moves.length)
+ count.textContent=(guided()?number(data.level):'DAILY')+' · '+tier(data.level).toUpperCase()+' · '+(done?(wrong?'TRY AGAIN':'COMPLETE'):full?'READY':'FOLD '+(data.step+1)+' OF '+moves.length)
  hint.className=wrong?'bad':done?'good':''
  hint.textContent=wrong?'Not quite. Undo a fold or try again.':done?(guided()?'Beautiful fold!':data.day===dayNumber()?'Daily complete · '+streak().now+' day streak':'A new daily puzzle is ready.'):
-  visibleGuide()?'Drag the coral dot to the ring.':difficult()?'Make all the folds, then check your result.':'Try a fold. Red means try another side.'
+  legendary()?(full?'Ready? Tap Submit to check your folds.':'Choose the fold order. Submit when finished.'):visibleGuide()?'Drag the coral dot to the ring.':difficult()?'Make all the folds, then check your result.':'Try a fold. Red means try another side.'
  undo.disabled=!data.step
  printFigure.hidden=!done||wrong;next.hidden=!done||wrong
  next.textContent=!guided()?'Home':data.level===puzzles.length-1?'Finish':'Next'
  paper.setAttribute('aria-label',hint.textContent)
  draw(0,0,ctx,data.level,data.step,prefs,null,done&&difficult()?(wrong?red:green):null)
 }
-next.onclick=()=>{if(!guided())goHome.click();else if(data.level===puzzles.length-1)showGallery();else begin(data.level+1,'library')}
+next.onclick=()=>{if(!guided())goHome.click();else if(data.level===puzzles.length-1)showGallery();else begin(order[order.indexOf(data.level)+1],'library')}
 undo.onclick=()=>{
  if(busy||drag||!data.step)return
- data.step--;data.history.pop();data.solved=false;render()
+ data.step--;data.history.pop();data.submitted=false;data.solved=false;render()
 }
 reset.onclick=()=>begin(guided()?data.level:dailyIndex(dayNumber()),data.mode,true)
 function sideDistance([x,y,u,v],[a,b]){
@@ -398,10 +427,17 @@ function checkFinal(){
   return true
  })
 }
+submitFold.onclick=()=>{
+ if(!legendary()||data.submitted||busy||drag||data.step!==movesFor().length)return
+ data.submitted=true;data.solved=checkFinal()
+ if(data.solved)finish()
+ melody(data.solved);render()
+ if(data.solved)celebrate()
+}
 function commitMove(move){
  data.history.push(move);data.step++
  const done=data.step===movesFor().length
- if(done){
+ if(done&&!legendary()){
   data.solved=!difficult()||checkFinal()
   if(data.solved)finish()
   melody(data.solved)
@@ -461,6 +497,25 @@ paper.onpointermove=e=>{
   draw(drag.t);return
  }
  const trial=[sx,sy,a,b]
+ if(legendary()){
+  // Snap equally to any printed line, in either direction.
+  let nearest=trial,best=1
+  for(const line of movesFor()){
+   const [x,y,u,v]=line,len=Math.hypot(u-x,v-y)
+   const tilt=Math.abs(px*(v-y)-py*(u-x))/(distance*len)
+   const error=Math.abs(sideDistance(line,[(sx+a)/2,(sy+b)/2]))
+   const score=tilt/.25+error/4
+   if(score>=best)continue
+   best=score
+   nearest=sideDistance(line,[sx,sy])<0?line:[u,v,x,y]
+  }
+  const halves=cut(stack,nearest,0)
+  drag.ready=halves.some(l=>l[2])&&halves.some(l=>!l[2])
+  drag.move=nearest;drag.t=1
+  if(drag.ready)draw(1,0,ctx,data.level,data.step,prefs,nearest)
+  else draw()
+  return
+ }
  const startNear=Math.hypot(sx-x,sy-y)<=reach
  const aligned=along>0&&cross/distance<.20
  const sameCrease=aligned&&Math.abs(sideDistance(trial,[x,y])+len/2)<Math.min(3.5,len*.14)&&Math.abs(sideDistance(trial,[u,v])-len/2)<Math.min(3.5,len*.14)
