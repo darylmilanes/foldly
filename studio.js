@@ -294,7 +294,7 @@ function beginEdit(h,index){
  }
  h.offset=dest.map((v,k)=>v-h.origin[k])
  h.pos=h.cam.project(h.start)
- h.refs=null;h.move=null
+ h.refs=null;h.prior=null;h.move=null
  paint();highlight(panel[0],h.cam)
  notice.textContent='Fold selected · Drag to adjust, or lift to keep it.'
 }
@@ -324,6 +324,56 @@ function midlines(base,cam){
  add(squareSheet()[0][0].map(cam.project),'Original sheet')
  for(const poly of panels.reverse())add(poly,'Panel')
  return refs
+}
+// Compare finite segments in screen coordinates. A crossing or a single
+// shared corner is not enough to count as an aligned fold.
+function sheetEdges(stack,cam){
+ const edges=[]
+ for(const [poly] of stack){
+  const points=poly.map(cam.project)
+  points.forEach((a,i)=>{
+   const b=points[(i+1)%points.length]
+   const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)
+   if(len>=2)edges.push({a,b,len,x:dx/len,y:dy/len})
+  })
+ }
+ return edges
+}
+function alignedSpan(edge,ref){
+ const {a,x,y,len}=ref
+ if(Math.abs(edge.x*y-edge.y*x)>.045)return
+ const project=p=>(p[0]-a[0])*x+(p[1]-a[1])*y
+ const u=project(edge.a),v=project(edge.b)
+ const lo=Math.max(0,Math.min(u,v)),hi=Math.min(len,Math.max(u,v))
+ if(hi-lo<2)return
+ const at=t=>[a[0]+x*t,a[1]+y*t]
+ const gap=([px,py])=>Math.abs((px-edge.a[0])*edge.y-(py-edge.a[1])*edge.x)
+ const start=at(lo),end=at(hi)
+ if(Math.max(gap(start),gap(end))<=.8)return [start,end]
+}
+function overlapGuide(base,stack,cam,distance,dx,dy,len){
+ if(base.length<2)return
+ const prior=hand.prior??=sheetEdges(base,cam)
+ const fixed=sheetEdges(stack.filter(l=>!l[2]),cam)
+ const moving=sheetEdges(stack.filter(l=>l[2]),cam)
+ const onCrease=e=>Math.abs(distance(e.a))<.001&&Math.abs(distance(e.b))<.001
+ const spans=[]
+ for(const edge of moving){
+  const crease=onCrease(edge)
+  // Ignore side edges that simply slide along their own original line.
+  if(!crease&&Math.abs(edge.x*dy-edge.y*dx)<.001*len)continue
+  for(const ref of crease?prior:fixed){
+   // The new cut itself is shared by both halves on every drag.
+   if(!crease&&onCrease(ref))continue
+   const span=alignedSpan(edge,ref)
+   if(span)spans.push(span)
+  }
+ }
+ if(!spans.length)return
+ g.save();g.beginPath();g.lineCap='round'
+ for(const [a,b] of spans){g.moveTo(...a);g.lineTo(...b)}
+ ink('#007b96');g.restore()
+ notice.textContent=hand.edit?'Edges aligned · Release to adjust.':'Edges aligned · Release to fold.'
 }
 function guide(base,stack,cam,move){
  const refs=hand.refs??=midlines(base,cam)
@@ -371,6 +421,7 @@ function guide(base,stack,cam,move){
   g.beginPath();g.arc(...c,1,0,2*Math.PI);g.fillStyle='#fff';g.fill();ink('#ac5600')
  })
  g.restore()
+ overlapGuide(base,stack,cam,distance,dx,dy,len)
 }
 
 sheet.oncontextmenu=e=>e.preventDefault()
@@ -418,7 +469,12 @@ sheet.onpointermove=e=>{
   if(!liveFrame)liveFrame=requestAnimationFrame(renderDrag)
   return
  }
- if(travel<1.2){paint();if(hand.edit)highlight(hand.edit.poly,hand.cam);return}
+ if(travel<1.2){
+  paint()
+  if(hand.edit){highlight(hand.edit.poly,hand.cam);notice.textContent='Fold selected · Drag to adjust, or lift to keep it.'}
+  else notice.textContent='Drag to fold.'
+  return
+ }
  if(hand.edit){
   const point=hand.cam.inverse(pos).map((v,k)=>v+hand.offset[k])
   pos.splice(0,2,...hand.cam.project(point))
