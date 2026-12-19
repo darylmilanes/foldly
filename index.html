@@ -12,18 +12,18 @@ header,footer{display:flex;width:min(100%,480px);align-items:center;justify-cont
 small{color:#657198;letter-spacing:2px;font-weight:700;margin-top:4vh}h2{margin:5px 0;font-size:27px}#board{position:relative;width:min(98%,52dvh,460px,calc(100dvh - 300px));flex:none;aspect-ratio:1;margin:auto}canvas{display:block;width:100%;touch-action:none;cursor:grab}p{font-size:15px;margin:12px 0 24px}footer{justify-content:center;gap:12px}footer button{background:#eceaf0}
 dialog{margin:0;height:100dvh;max-height:none;width:min(315px,87vw);border:0;background:#fffaf5;color:inherit;padding:50px 20px;text-align:left}dialog::backdrop{background:#20274b55}dialog button{display:block;text-align:left;width:100%}dialog b{font-size:30px;margin-left:14px}hr{border:0;border-top:1px solid #dedce4}dialog p{margin:10px 16px}
 
-#route,#burst{position:absolute;pointer-events:none}
+#route,#burst,#shapeBurst{position:absolute;pointer-events:none}
 #route{height:0;transform-origin:left center}
 #route i{position:absolute;left:46%;width:11px;height:11px;top:-5px;border:solid white;border-width:3px 3px 0 0;transform:rotate(45deg);filter:drop-shadow(1px 1px 2px #25305f)}
-#burst{inset:0;overflow:hidden}
-#burst i{position:absolute;left:50%;top:50%;width:10px;height:14px;clip-path:polygon(0 0,100% 26%,24% 100%)}
+#burst,#shapeBurst{inset:0;overflow:hidden}
+#burst i,#shapeBurst i{position:absolute;left:50%;top:50%;width:10px;height:14px;clip-path:polygon(0 0,100% 26%,24% 100%)}
 footer{min-height:56px}
 @media(prefers-reduced-motion:no-preference){
  #route i{animation:guide 1.9s ease-in-out infinite}
  section:not([hidden]){animation:enter .32s ease-out}
  dialog[open]{animation:slide .23s ease-out}
  #board.arrive{animation:enter .32s ease-out}
- #board.complete canvas{animation:lift .64s ease-out}
+ #board.complete canvas,#shapeStage.complete canvas{animation:lift .64s ease-out}
  #board.complete + p,#next:not([hidden]){animation:enter .4s ease-out}
 }
 @keyframes guide{0%,100%{left:23%;opacity:0}18%,67%{opacity:1}83%{left:71%;opacity:0}}
@@ -69,7 +69,7 @@ input{accent-color:#5365a4}
 </style><link rel=stylesheet href="v3.css"><link rel=stylesheet href="v31.css">
 <section id=home>
 <div class=bird><img src="icon-512.png" alt="Folded paper crane"></div>
-<b>fold<span>ly</span></b><button id=version aria-label="Version 3.3.1, refresh app" onclick="location.reload()">v3.3.1</button>
+<b>fold<span>ly</span></b><button id=version aria-label="Version 3.3.2, refresh app" onclick="location.reload()">v3.3.2</button>
 <button class=primary id=play>Enter</button>
 <div class=caption>Levels &amp; Free Fold</div>
 <button id=dailyCard><canvas id=dailyPic width=180 height=180></canvas><div><strong>Daily origami</strong><div id=dailyName></div><div id=streakLine></div></div><span aria-hidden=true>&#9654;&#65038;</span></button>
@@ -91,13 +91,13 @@ input{accent-color:#5365a4}
 <hr><button class=styleBtn>Paper studio</button>
 <button id=toggleSound>Sound</button><button id=testSound>Try folding sound</button><p id=soundNote role=status hidden></p>
 <hr><button onclick="tips.hidden=!tips.hidden">How to play</button>
-<p hidden id=tips>Beginner · Drag the dot to the ring.<br><br>Moderate · Fold on your own. Red means try another fold.<br><br>Difficult · Finish all folds before checking the result. Use Undo to change one.<br><br>Legendary · Find the order of the creases, then tap Submit. You can undo and retry.<br><br>Free Fold · Drag anywhere on your sheet. Choose All layers or Top panel to change how the paper folds. Green lines show straight folds. A gold line marks the middle.<br><br>Shape challenge · Fold the paper outside the dashed lines inward until it matches the shaded shape.</p>
-<hr><button id=resetGame>Reset game</button><p id=resetStatus role=status></p><small>foldly · v3.3.1</small></dialog>
+<p hidden id=tips>Beginner · Drag the dot to the ring.<br><br>Moderate · Fold on your own. Red means try another fold.<br><br>Difficult · Finish all folds before checking the result. Use Undo to change one.<br><br>Legendary · Find the order of the creases, then tap Submit. You can undo and retry.<br><br>Free Fold · Drag anywhere on your sheet. Choose All layers or Top panel to change how the paper folds. Green lines show straight and diagonal folds. A gold line marks the middle.<br><br>Shape challenge · Fold the paper outside the target inward until it matches the shaded shape.</p>
+<hr><button id=resetGame>Reset game</button><p id=resetStatus role=status></p><small>foldly · v3.3.2</small></dialog>
 <section hidden id=desk>
 <header><button class=burger aria-label="Open menu">☰</button><b>fold<span>ly</span></b><button id=archive>Studio</button></header>
 
 <small id=sheetCount></small><div id=sheetHead><h2 id=pieceTitle>Free Fold</h2><button id=shapes>Shape challenge</button></div>
-<canvas id=sheet width=1000 height=1000 aria-label="Drag to fold the paper"></canvas>
+<div id=shapeStage><canvas id=sheet width=1000 height=1000 aria-label="Drag to fold the paper"></canvas><div id=shapeBurst aria-hidden=true></div></div>
 <p id=notice role=status></p>
 <div class=tools id=editRow><button id=reverse>Undo</button><button id=scope>All layers</button><button id=again>Replay</button></div>
 <div class=tools id=saveRow><button id=fresh>New</button><button id=keep>Save</button><button id=printSheet>Export PNG</button></div>
@@ -113,5 +113,5 @@ input{accent-color:#5365a4}
 <dialog class=panel id=outputBox><header><h2>Export PNG</h2><button onclick="outputBox.close()">Done</button></header>
 <canvas id=poster width=1440 height=1600></canvas>
 <input id=signature maxlength=32 placeholder="Your name (optional)" aria-label="Artist name">
-<div class=tools><button id=getPNG>Download PNG</button><button id=sharePNG>Share</button></div></dialog>
+<p id=photoTip role=status></p><div class=tools><button id=getPNG>Save to Photos</button><button id=sharePNG>Share</button></div></dialog>
 <script src="figures.js"></script><script src="sound.js"></script><script src="game.js"></script><script src="export.js"></script><script src="studio.js"></script></html>

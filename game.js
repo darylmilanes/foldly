@@ -356,14 +356,14 @@ function showGuide(move){
  Object.assign(route.style,{left:x+'%',top:(y+offset(data.step))+'%',
   width:Math.hypot(u-x,v-y)+'%',transform:'rotate('+Math.atan2(v-y,u-x)+'rad)'})
 }
-function celebrate(){
+function celebrate(stage=board,particles=burst){
  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return
- board.classList.add('complete')
+ stage.classList.add('complete')
  for(let i=0;i<18;i++){
   const piece=document.createElement('i'),angle=i*Math.PI/9
   piece.style.background=['#5365a4','#e88b78','#dfad5b'][i%3]
-  burst.append(piece)
-  const radius=board.clientWidth*(.37+.085*(i%2))
+  particles.append(piece)
+  const radius=stage.clientWidth*(.37+.085*(i%2))
   const x=Math.cos(angle)*radius,y=Math.sin(angle)*radius
   const flight=piece.animate([
    {transform:'scale(.1)',opacity:0},
