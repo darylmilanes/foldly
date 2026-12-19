@@ -25,29 +25,30 @@ for(let i=0;i<4200;i++){
 const texture=ctx.createPattern(grain,'repeat')
 texture.setTransform(new DOMMatrix().scale(.105))
 function save(){localStorage.setItem(key,JSON.stringify(data))}
-// A short sweep of filtered noise with fine crackles along the crease.
-function rustle(){
+// XTYL33, paper4.wav (CC0), https://freesound.org/people/XTYL33/sounds/68223/
+// Mono conversion of the high-quality preview, gain +16 dB.
+let recording,playing
+function prepareAudio(){
  if(data.mute||!window.AudioContext)return
  try{
   audio??=new AudioContext()
   audio.resume().catch(()=>{})
-  const rate=audio.sampleRate,buffer=audio.createBuffer(1,Math.floor(rate*.35),rate)
-  const samples=buffer.getChannelData(0)
-  let burst=0
-  for(let i=0;i<samples.length;i++){
-   if(Math.random()<.0015)burst=Math.random()*.36
-   burst*=.992
-   const f=i/samples.length
-   samples[i]=(Math.random()*2-1)*Math.sin(Math.PI*f)*(.14+burst+.21*Math.exp(-1400*(f-.76)**2))
-  }
-  const source=audio.createBufferSource(),filter=audio.createBiquadFilter()
-  source.buffer=buffer
-  filter.type='bandpass'
-  filter.frequency.setValueAtTime(1100,audio.currentTime)
-  filter.frequency.exponentialRampToValueAtTime(4800,audio.currentTime+.3)
-  source.connect(filter).connect(audio.destination)
-  source.start()
+  recording??=fetch('./fold.wav').then(response=>{
+   if(!response.ok)throw Error('Missing fold.wav')
+   return response.arrayBuffer()
+  }).then(bytes=>audio.decodeAudioData(bytes)).catch(()=>{recording=null})
+  return recording
  }catch{/* Audio is optional. */}
+}
+async function rustle(){
+ const clip=await prepareAudio()
+ if(!clip||data.mute)return
+ playing?.stop()
+ playing=audio.createBufferSource()
+ playing.buffer=clip
+ playing.playbackRate.value=0.97+Math.random()*.06
+ playing.connect(audio.destination)
+ playing.start()
 }
 function cut(layers,[x,y,u,v],t){
  const dx=u-x,dy=v-y,d=dx*dx+dy*dy
@@ -128,8 +129,8 @@ function render(){
  draw()
 }
 function start(i){if(busy||drag)return;data.level=i;data.step=0;render()}
-play.onclick=()=>{home.hidden=true;game.hidden=false;render()}
-sound.onclick=()=>{data.mute=!data.mute;render();rustle()}
+play.onclick=()=>{prepareAudio();home.hidden=true;game.hidden=false;render()}
+sound.onclick=()=>{data.mute=!data.mute;render();if(data.mute)playing?.stop();else rustle()}
 next.onclick=()=>{if(data.level===2){game.hidden=true;home.hidden=false;start(0)}else start(data.level+1)}
 undo.onclick=()=>{if(!busy&&!drag&&data.step){data.step--;render()}}
 reset.onclick=()=>start(data.level)
