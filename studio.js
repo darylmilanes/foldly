@@ -21,7 +21,10 @@ function hinge(base,move,angle){
  const [x,y,u,v,index]=move,dx=u-x,dy=v-y,len=Math.hypot(dx,dy)
  const selection=index<0?base:[base[index]]
  const rest=index<0?[]:base.filter((_,i)=>i!==index)
- const split=cut(selection,move,0)
+ const split=selection.flatMap(layer=>cut([layer],move,0).map(part=>{
+  part[3]=part[2]?move:layer[3]
+  return part
+ }))
  const fixed=split.filter(l=>!l[2])
  const lifted=split.filter(l=>l[2])
  if(!lifted.length||!fixed.length)return null
@@ -29,14 +32,14 @@ function hinge(base,move,angle){
  const turned=lifted.map(([poly,side])=>[poly.map(([a,b])=>{
   const h=((x-a)*dx+(y-b)*dy)/len+len/2
   return [a+(1-c)*h*dx/len,b+(1-c)*h*dy/len,h*s]
- }),c<0?1-side:side,true])
+ }),c<0?1-side:side,true,move])
  if(c<0)turned.reverse()
  if(index<0)return fixed.concat(turned)
  rest.splice(index,0,...fixed)
  return rest.concat(turned)
 }
 function settled(base,move){
- return hinge(base,move,Math.PI)?.map(([poly,side])=>[poly.map(([x,y])=>[x,y]),side])
+ return hinge(base,move,Math.PI)?.map(([poly,side,,owner])=>[poly.map(([x,y])=>[x,y]),side,false,owner])
 }
 function rebuild(){
  layers=piece.moves.reduce(settled,squareSheet())
@@ -244,7 +247,7 @@ function sync(message){
  }
  sheetCount.textContent=piece.moves.length+(piece.moves.length===1?' FOLD · ':' FOLDS · ')+layers.length+(layers.length===1?' PANEL':' PANELS')
  pieceTitle.textContent=piece.name
- notice.textContent=message||(solo?'Drag one panel to fold it.':'Drag any point on the paper to fold it.')
+ notice.textContent=message||(piece.moves.length?'Hold a flap to adjust it, or drag to fold.':solo?'Drag one panel to fold it.':'Drag any point on the paper to fold it.')
  scope.textContent=solo?'Top panel':'All layers'
  for(const b of [reverse,scope,again,fresh,keep,printSheet,archive])b.disabled=animating||!!hand
  if(!piece.moves.length)for(const b of [reverse,again,keep,printSheet])b.disabled=true
@@ -260,10 +263,117 @@ function refresh(message){
  paint();sync(message);persist()
 }
 function load(item){
+ edits.length=0
  exitShape()
  piece=JSON.parse(JSON.stringify(item));solo=false
  rebuild();refresh()
 }
+// Keep the crease perpendicular to the line from the original grab point
+// to its reflection. This also works on flaps made by earlier folds.
+function reflected([a,b],[x,y,u,v]){
+ const dx=u-x,dy=v-y,t=1-2*((a-x)*dx+(b-y)*dy)/(dx*dx+dy*dy)
+ return [a+t*dx,b+t*dy]
+}
+const edits=[]
+function highlight(poly,cam){
+ g.save();g.beginPath()
+ poly.forEach(p=>g.lineTo(...cam.project(p)));g.closePath()
+ g.fillStyle='#ffce5380';g.fill();ink('#b15a00');g.restore()
+}
+function beginEdit(h,index){
+ if(hand!==h||puzzle)return
+ const panel=layers[index],i=piece.moves.indexOf(panel[3])
+ if(i<0)return
+ const move=piece.moves[i]
+ h.edit={i,poly:panel[0],base:piece.moves.slice(0,i).reduce(settled,squareSheet())}
+ h.index=move[4]
+ h.start=reflected(h.origin,move)
+ let dest=h.origin
+ if(Math.hypot(h.start[0]-dest[0],h.start[1]-dest[1])<2){
+  h.start=move.slice(0,2);dest=move.slice(2,4)
+ }
+ h.offset=dest.map((v,k)=>v-h.origin[k])
+ h.pos=h.cam.project(h.start)
+ h.refs=null;h.move=null
+ paint();highlight(panel[0],h.cam)
+ notice.textContent='Fold selected · Drag to adjust, or lift to keep it.'
+}
+function adjust(base,move,i){
+ let next=settled(base,move)
+ for(let k=i+1;next&&k<piece.moves.length;k++){
+  const later=piece.moves[k]
+  if(next.length>512||later[4]>=next.length)return null
+  next=settled(next,later)
+ }
+ return next&&next.length<=512?next:null
+}
+// Screen-space midpoint guides stay equally sensitive at every zoom.
+function midlines(base,cam){
+ const seen=new Set(),refs=[]
+ function add(poly,name){
+  const xs=poly.map(p=>p[0]),ys=poly.map(p=>p[1])
+  const lo=[Math.min(...xs),Math.min(...ys)],hi=[Math.max(...xs),Math.max(...ys)]
+  if(hi[0]-lo[0]<4||hi[1]-lo[1]<4)return
+  const key=[...lo,...hi].map(Math.round).join()
+  if(seen.has(key))return
+  seen.add(key)
+  refs.push({name,lo,hi,c:lo.map((v,k)=>(v+hi[k])/2)})
+ }
+ const panels=base.map(([poly])=>poly.map(cam.project))
+ add(panels.flat(),'Paper')
+ add(squareSheet()[0][0].map(cam.project),'Original sheet')
+ for(const poly of panels.reverse())add(poly,'Panel')
+ return refs
+}
+function guide(base,stack,cam,move){
+ const refs=hand.refs??=midlines(base,cam)
+ const a=cam.project(move),b=cam.project(move.slice(2))
+ const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy)
+ const distance=([x,y])=>((x-(a[0]+b[0])/2)*dx+(y-(a[1]+b[1])/2)*dy)/len
+ const polys=stack.filter(l=>l[2]).map(l=>l[0].map(cam.project))
+ const hits=[null,null],tol=.85
+ function hit(ref,k,score,point){
+  if(!hits[k]||score<hits[k].score)hits[k]={ref,score,point}
+ }
+ for(const ref of refs){
+  const {lo,hi,c}=ref
+  if(Math.abs(distance(c))<tol&&polys.some(p=>contains(p,c)||p.some(q=>Math.abs(distance(q))<tol&&Math.hypot(q[0]-c[0],q[1]-c[1])<tol))){
+   hit(ref,0,-2,c);hit(ref,1,-2,c)
+  }
+  for(const poly of polys)for(let i=0;i<poly.length;i++){
+   const p=poly[i],q=poly[(i+1)%poly.length]
+   if(Math.abs(distance(p))<.01&&Math.abs(distance(q))>=.01)continue
+   for(let k=0;k<2;k++){
+    const j=1-k,err=Math.abs(p[k]-c[k])
+    const edge=err<tol&&Math.abs(q[k]-c[k])<tol
+    if(err<tol&&(edge?Math.max(p[j],q[j])>=lo[j]-tol&&Math.min(p[j],q[j])<=hi[j]+tol:p[j]>=lo[j]-tol&&p[j]<=hi[j]+tol)){
+     const center=Math.abs(p[j]-c[j])<tol||edge&&(p[j]-c[j])*(q[j]-c[j])<=0
+     if(center){hit(ref,0,-3,c);hit(ref,1,-3,c)}
+     else hit(ref,k,err-(edge?1:0),p)
+    }
+   }
+   // A diagonal edge can pass through a center without either end landing there.
+   const u=q[0]-p[0],v=q[1]-p[1],d=u*u+v*v
+   const t=((c[0]-p[0])*u+(c[1]-p[1])*v)/d
+   if(t>0&&t<1&&Math.hypot(p[0]+t*u-c[0],p[1]+t*v-c[1])<tol){
+    hit(ref,0,-2,c);hit(ref,1,-2,c)
+   }
+  }
+ }
+ g.save()
+ hits.forEach((h,k)=>{
+  if(!h)return
+  const {lo,hi,c}=h.ref
+  g.beginPath()
+  if(k){g.moveTo(lo[0],c[1]);g.lineTo(hi[0],c[1])}
+  else{g.moveTo(c[0],lo[1]);g.lineTo(c[0],hi[1])}
+  ink('#ac5600',[1.8,1.1])
+  g.beginPath();g.arc(...c,1,0,2*Math.PI);g.fillStyle='#fff';g.fill();ink('#ac5600')
+ })
+ g.restore()
+}
+
+sheet.oncontextmenu=e=>e.preventDefault()
 function coords(e){
  const rect=hand?.rect||sheet.getBoundingClientRect()
  return [(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height]
@@ -289,12 +399,16 @@ sheet.onpointerdown=e=>{
  if(index<0){sync('Start your drag on the paper.');return}
  sheet.setPointerCapture(e.pointerId)
  hand={id:e.pointerId,pos,start,origin:cam.inverse(pos),cam,index:solo?index:-1,rect:sheet.getBoundingClientRect()};sync()
+ const h=hand
+ h.down=pos
+ if(!puzzle&&layers[index][3])h.timer=setTimeout(()=>beginEdit(h,index),430)
 }
 sheet.onpointermove=e=>{
  if(!hand||hand.id!==e.pointerId)return
  const pos=coords(e),[x,y]=hand.pos
  hand.move=null
- const travel=Math.hypot(pos[0]-x,pos[1]-y)
+ const travel=Math.hypot(pos[0]-hand.down[0],pos[1]-hand.down[1])
+ if(travel>=1.2)clearTimeout(hand.timer)
  if(puzzle){
   const to=hand.cam.inverse(pos)
   hand.edge=travel<.45?null:trackEdge([hand.start[0]+to[0]-hand.origin[0],hand.start[1]+to[1]-hand.origin[1]])
@@ -304,28 +418,44 @@ sheet.onpointermove=e=>{
   if(!liveFrame)liveFrame=requestAnimationFrame(renderDrag)
   return
  }
- if(travel<1.2){paint();return}
+ if(travel<1.2){paint();if(hand.edit)highlight(hand.edit.poly,hand.cam);return}
+ if(hand.edit){
+  const point=hand.cam.inverse(pos).map((v,k)=>v+hand.offset[k])
+  pos.splice(0,2,...hand.cam.project(point))
+  if(Math.hypot(pos[0]-x,pos[1]-y)<.3){paint();return}
+ }
  const label=align(pos)
  const to=hand.cam.inverse(pos)
  const move=[...hand.start,...to,hand.index]
- const result=settled(layers,move)
+ const base=hand.edit?.base||layers
+ const result=hinge(base,move,Math.PI)
  if(!result||result.some(([p])=>area(p)<1e-9)||result.length>512){
   paint();notice.textContent=result?.length>512?'Too many panels. Undo or fold one panel.':'Keep the crease inside the paper.';return
  }
  hand.move=move
  paint(result,Math.PI,g,piece.style,hand.cam)
+ if(hand.edit)for(const [poly,,moving] of result)if(moving)highlight(poly,hand.cam)
  notice.textContent=label||'Release to fold.'
  const dx=pos[0]-x,dy=pos[1]-y
  g.save();g.translate(x+dx/2,y+dy/2);g.rotate(Math.atan2(dy,dx))
  g.beginPath();g.moveTo(0,-75);g.lineTo(0,75)
  ink(label.includes('Middle')?'#be7100':label?'#007950':'#27385b',label?[]:[1,1]);g.restore()
+ guide(base,result,hand.cam,move)
 }
 sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
  if(hand?.id!==e.pointerId)return
  if(e.type==='pointerup')sheet.onpointermove(e)
  cancelAnimationFrame(liveFrame);liveFrame=0
- const {move,edge,cam}=hand,base=layers
+ clearTimeout(hand.timer)
+ const {move,edge,cam,edit}=hand,base=layers
  hand=null
+ if(edit){
+  if(!move||e.type!=='pointerup'){paint();sync('Fold unchanged.');return}
+  const next=adjust(edit.base,move,edit.i)
+  if(!next){paint();sync('A later fold needs this crease. Try a smaller change.');return}
+  edits.push({count:piece.moves.length,i:edit.i,old:piece.moves[edit.i]})
+  piece.moves[edit.i]=move;layers=next;rustle();refresh('Fold adjusted.');return
+ }
  if(!move||e.type!=='pointerup'){if(e.type==='pointerup')melody(false);paint();sync(puzzle?(puzzle.hard?'Try folding closer to the gold shape.':'Try folding across a dashed line.'):'Drag across the sheet to make a crease.');finishDrag(base,edge,false,cam);return}
  layers=settled(layers,move);piece.moves.push(move);rustle();refresh();finishDrag(base,edge,true,cam)
  if(finished()){
@@ -336,7 +466,12 @@ sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
 }
 document.addEventListener('paperstyle',()=>{piece.style={...prefs};paint();persist()})
 scope.onclick=()=>{solo=!solo;paint();sync()}
-reverse.onclick=()=>{piece.moves.pop();rebuild();refresh()}
+reverse.onclick=()=>{
+ if(!puzzle&&edits.at(-1)?.count===piece.moves.length){
+  const {i,old}=edits.pop();piece.moves[i]=old
+ }else piece.moves.pop()
+ rebuild();refresh()
+}
 function ask(title,note,action){
  decisionTitle.textContent=title;decisionNote.textContent=note
  decisionYes.textContent=action;decisionYes.dataset.remove=action==='Delete'||action==='Reset game'
