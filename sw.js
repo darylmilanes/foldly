@@ -1,4 +1,4 @@
-const cacheName='foldly-1.0'
+const cacheName='foldly-1.1'
 self.oninstall=e=>e.waitUntil(caches.open(cacheName).then(c=>c.addAll(['./','index.html','game.js','manifest.webmanifest','icon-192.png','icon-512.png','favicon.ico'])).then(()=>self.skipWaiting()))
-self.onactivate=e=>e.waitUntil(self.clients.claim())
+self.onactivate=e=>e.waitUntil(Promise.all([caches.delete('foldly-1.0'),self.clients.claim()]))
 self.onfetch=e=>{if(e.request.method==='GET')e.respondWith(fetch(e.request).catch(()=>caches.open(cacheName).then(c=>c.match(e.request))))}

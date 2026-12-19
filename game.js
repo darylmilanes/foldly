@@ -2,20 +2,52 @@ const diamond=[[50,6],[94,50],[50,94],[6,50]]
 const puzzles=[
 ['Paper Hat',[[18,6],[82,6],[82,94],[18,94]],[[50,94,50,6],[18,6,50,38],[82,6,50,38],[50,50,50,28]],'#ea9077','#687ab9'],
 ['Dog Face',diamond,[[50,6,50,94],[6,50,23,76],[94,50,77,76],[50,94,50,76]],'#b96755','#f3b18a'],
-['Paper Boat',diamond,[[6,50,28,50],[94,50,72,50],[50,94,50,22]],'#728ac3','#f7b39b']]
+['Paper Boat',[[10,10],[90,10],[90,90],[10,90]],
+ [[10,10,50,50],[90,10,50,50],[10,90,50,50],[90,90,50,50],[50,90,50,50]],'#526ba7','#f3a185']]
 const ctx=paper.getContext('2d'), key='foldly-v1'
 ctx.scale(12,12)
 let data=JSON.parse(localStorage.getItem(key)||'{"level":0,"step":0,"wins":[],"mute":false}')
 let busy=false,drag=null,audio
+// The old three-step boat used a different crease pattern.
+if(!data.pattern11){
+ if(data.level===2)data.step=data.step===3?5:0
+ data.pattern11=true
+}
+assist.checked=!!data.assist
+assist.onchange=()=>{data.assist=assist.checked;render()}
+const grain=document.createElement('canvas')
+grain.width=grain.height=128
+const ink=grain.getContext('2d')
+for(let i=0;i<4200;i++){
+ ink.fillStyle=Math.random()<.5?'#ffffff26':'#31264416'
+ ink.fillRect(Math.random()*128,Math.random()*128,Math.random()*3+1,1)
+}
+const texture=ctx.createPattern(grain,'repeat')
+texture.setTransform(new DOMMatrix().scale(.105))
 function save(){localStorage.setItem(key,JSON.stringify(data))}
-function tone(){
- if(data.mute)return
- audio??=new AudioContext()
- audio.resume()
- let o=audio.createOscillator(),g=audio.createGain()
- o.frequency.value=440*2**(data.step/12)
- g.gain.value=.07;g.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.32)
- o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.33)
+// A short sweep of filtered noise with fine crackles along the crease.
+function rustle(){
+ if(data.mute||!window.AudioContext)return
+ try{
+  audio??=new AudioContext()
+  audio.resume().catch(()=>{})
+  const rate=audio.sampleRate,buffer=audio.createBuffer(1,Math.floor(rate*.35),rate)
+  const samples=buffer.getChannelData(0)
+  let burst=0
+  for(let i=0;i<samples.length;i++){
+   if(Math.random()<.0015)burst=Math.random()*.36
+   burst*=.992
+   const f=i/samples.length
+   samples[i]=(Math.random()*2-1)*Math.sin(Math.PI*f)*(.14+burst+.21*Math.exp(-1400*(f-.76)**2))
+  }
+  const source=audio.createBufferSource(),filter=audio.createBiquadFilter()
+  source.buffer=buffer
+  filter.type='bandpass'
+  filter.frequency.setValueAtTime(1100,audio.currentTime)
+  filter.frequency.exponentialRampToValueAtTime(4800,audio.currentTime+.3)
+  source.connect(filter).connect(audio.destination)
+  source.start()
+ }catch{/* Audio is optional. */}
 }
 function cut(layers,[x,y,u,v],t){
  const dx=u-x,dy=v-y,d=dx*dx+dy*dy
@@ -30,6 +62,8 @@ function cut(layers,[x,y,u,v],t){
     if(p*q<0)out.push(a.map((z,j)=>z+(b[j]-z)*p/(p-q)))
    })
    if(out.length<3)continue
+   const area=out.reduce((a,[x,y],i)=>{const [u,v]=out[(i+1)%out.length];return a+x*v-y*u},0)
+   if(Math.abs(area)<1e-7)continue
    if(sign>0)base.push([out,side])
    else flaps.push([out.map(a=>[a[0]-2*t*dx*dist(a),a[1]-2*t*dy*dist(a)]),t>.5?1-side:side,true])
   }
@@ -39,22 +73,33 @@ function cut(layers,[x,y,u,v],t){
 function dot(x,y,r,color){
  ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=color;ctx.fill()
 }
-function draw(t=0){
+function offset(step){return [19,-18,10][data.level]*Math.min(1,Math.max(0,step-(data.level===2?4:0)))}
+function draw(t=0,pan=0){
  const [name,shape,moves,...colors]=puzzles[data.level],s=data.step,m=moves[s]
  ctx.clearRect(0,0,100,100)
  let layers=[[shape,0]]
  for(let i=0;i<s;i++)layers=cut(layers,moves[i],1)
  if(m)layers=cut(layers,m,t)
- let shift=data.level===0?19*Math.min(1,s+t):data.level===1?-18*Math.min(1,s+t):14*Math.max(0,s+t-2)
+ const shift=offset(s+pan)
+ const lift=2*Math.sqrt(t*(1-t))
  ctx.save();ctx.translate(0,shift)
  for(let [poly,side,moving] of layers){
+  const height=moving&&m?lift:0
   ctx.save();ctx.beginPath();poly.forEach(p=>ctx.lineTo(...p));ctx.closePath()
-  let g=ctx.createLinearGradient(15,10,70,90)
-  g.addColorStop(0,colors[side]);g.addColorStop(1,colors[side])
-  ctx.shadowColor='#22274438';ctx.shadowBlur=13+(moving?50*Math.sin(t*Math.PI):0);ctx.shadowOffsetY=7
-  ctx.fillStyle=g;ctx.fill();ctx.shadowColor='transparent'
-  ctx.strokeStyle='#ffffff70';ctx.lineWidth=.24;ctx.stroke()
-  if(moving){ctx.fillStyle='rgba(30,31,66,'+(.19*Math.sin(Math.PI*t))+')';ctx.fill()}
+  ctx.shadowColor='rgba(26,31,58,'+(.17+.22*height)+')'
+  ctx.shadowBlur=9+42*height
+  ctx.shadowOffsetX=height*18;ctx.shadowOffsetY=5+height*38
+  ctx.fillStyle=colors[side];ctx.fill();ctx.shadowColor='transparent'
+  const g=ctx.createLinearGradient(18,10,72,86)
+  g.addColorStop(0,'#ffffff38')
+  g.addColorStop(1,'#21255220')
+  ctx.fillStyle=g;ctx.fill()
+  ctx.fillStyle=texture;ctx.fill()
+  if(height){ctx.fillStyle='rgba(30,31,66,'+(.24*height)+')';ctx.fill()}
+  // Preserve narrow highlights and valleys along the folded layer edges.
+  ctx.clip()
+  ctx.strokeStyle='#3a345433';ctx.lineWidth=.85;ctx.stroke()
+  ctx.strokeStyle='#ffffff99';ctx.lineWidth=.4;ctx.stroke()
   ctx.restore()
  }
  if(m&&!busy){
@@ -67,7 +112,6 @@ function draw(t=0){
   dot(u,v,3.5,'#303958');dot(u,v,2.7,'white');dot(u,v,1.9,'#5365a4')
   dot(x+t*dx,y+t*dy,3.4,'white');dot(x+t*dx,y+t*dy,2.6,'#ed795f')
  }
- if(!m&&data.level===2){ctx.beginPath();ctx.moveTo(8,43);ctx.lineTo(92,43);ctx.lineTo(77,58);ctx.lineTo(23,58);ctx.closePath();ctx.fillStyle="#425587";ctx.fill();ctx.beginPath();ctx.moveTo(50,6);ctx.lineTo(50,43);ctx.lineTo(13,43);ctx.fillStyle="#e88b78";ctx.fill()}
  if(!m&&data.level===1){for(let x of [41,59]){dot(x,63,1.65,'#333043');dot(x-.4,62.5,.45,'white')}dot(50,76,2.4,'#333043')}
  ctx.restore()
 }
@@ -76,25 +120,28 @@ function render(){
  if(done&&!data.wins.includes(data.level))data.wins.push(data.level)
  save();titleText.textContent=name
  count.textContent='LEVEL 0'+(data.level+1)+'  ·  '+(done?'COMPLETE':'FOLD '+(data.step+1)+' OF '+moves.length)
- hint.textContent=done?'You folded a '+name.toLowerCase()+'!':'Drag the coral dot to the ring, or tap Fold.'
- undo.disabled=!data.step;fold.hidden=done;next.hidden=!done
+ hint.textContent=done?'You folded a '+name.toLowerCase()+'!':data.assist?'Drag the dot to the ring, or tap Fold.':'Drag the coral dot to the ring.'
+ undo.disabled=!data.step;fold.hidden=done||!data.assist;next.hidden=!done
  next.textContent=data.level===2?'Finish':'Next level'
  sound.textContent=data.mute?'♪ ×':'♫'
  levels.replaceChildren(...puzzles.map(([n],i)=>{let b=document.createElement('button');b.textContent='0'+(i+1)+'   '+n+(data.wins.includes(i)?'   ✓':'');b.onclick=()=>{menu.close();start(i)};return b}))
  draw()
 }
-function start(i){if(busy)return;data.level=i;data.step=0;render()}
+function start(i){if(busy||drag)return;data.level=i;data.step=0;render()}
 play.onclick=()=>{home.hidden=true;game.hidden=false;render()}
-sound.onclick=()=>{data.mute=!data.mute;render();tone()}
+sound.onclick=()=>{data.mute=!data.mute;render();rustle()}
 next.onclick=()=>{if(data.level===2){game.hidden=true;home.hidden=false;start(0)}else start(data.level+1)}
-undo.onclick=()=>{if(!busy&&data.step){data.step--;render()}}
+undo.onclick=()=>{if(!busy&&!drag&&data.step){data.step--;render()}}
 reset.onclick=()=>start(data.level)
 function settle(from,end){
- busy=true;if(end)tone()
- let begin=performance.now()
+ busy=true;if(end)rustle()
+ const begin=performance.now()
+ const duration=matchMedia('(prefers-reduced-motion:reduce)').matches?1:end?200+220*(1-from):320
  function frame(now){
-  let t=Math.min(1,(now-begin)/(matchMedia('(prefers-reduced-motion:reduce)').matches?1:360))
-  draw(from+(end-from)*(.5-.5*Math.cos(Math.PI*t)))
+  const t=Math.max(0,Math.min(1,(now-begin)/duration))
+  const ease=.5-.5*Math.cos(Math.PI*t)
+  const progress=end?from+(1-from)*ease:from*(1-t)**2*Math.cos(5*t)**2
+  draw(progress,end*ease)
   if(t<1)requestAnimationFrame(frame)
   else{busy=false;data.step+=end;render()}
  }
@@ -104,20 +151,29 @@ fold.onclick=()=>{if(!busy&&!drag)settle(0,1)}
 paper.onpointerdown=e=>{
  let m=puzzles[data.level][2][data.step]
  if(!m||busy||drag)return
- let [x,y,u,v]=m,k=100/paper.offsetWidth,shift=data.step?[19,-18,0][data.level]:0
+ let [x,y,u,v]=m,k=100/paper.offsetWidth,shift=offset(data.step)
  if(Math.hypot(e.offsetX*k-x,e.offsetY*k-y-shift)>10)return
  paper.setPointerCapture(e.pointerId)
- drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:u-x,dy:v-y,k,t:0}
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:u-x,dy:v-y,k,t:0,miss:0}
 }
 paper.onpointermove=e=>{
  if(drag?.id!==e.pointerId)return
  let {x,y,dx,dy,k}=drag
- drag.t=Math.max(0,Math.min(1,k*((e.clientX-x)*dx+(e.clientY-y)*dy)/(dx*dx+dy*dy)))
- draw(drag.t)
+ const px=(e.clientX-x)*k,py=(e.clientY-y)*k
+ drag.t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy)))
+ drag.miss=Math.abs(px*dy-py*dx)/Math.hypot(dx,dy)
+ if(!drag.queued){
+  const current=drag
+  current.queued=true
+  requestAnimationFrame(()=>{current.queued=false;if(drag===current)draw(current.t)})
+ }
 }
-paper.onpointerup=paper.onpointercancel=e=>{
+paper.onpointerup=paper.onpointercancel=paper.onlostpointercapture=e=>{
  if(drag?.id!==e.pointerId)return
- let t=drag.t;drag=null;settle(t,+(e.type==='pointerup'&&t>.68))
+ if(e.type==='pointerup')paper.onpointermove(e)
+ const {t,miss}=drag
+ drag=null
+ settle(t,+(e.type==='pointerup'&&t>=.72&&miss<=12))
 }
 menu.onclick=e=>{if(e.clientX>menu.offsetWidth)menu.close()}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
