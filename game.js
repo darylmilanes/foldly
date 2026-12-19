@@ -110,14 +110,41 @@ function draw(t=0,pan=0){
   ctx.clip();ctx.beginPath();ctx.moveTo((x+u)/2-100*dy/l,(y+v)/2+100*dx/l);ctx.lineTo((x+u)/2+100*dy/l,(y+v)/2-100*dx/l)
   ctx.strokeStyle='#29365b';ctx.lineWidth=.5;ctx.setLineDash([2,1.4]);ctx.stroke();ctx.restore()
   ctx.strokeStyle='#fff';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(x+t*dx,y+t*dy);ctx.lineTo(u,v);ctx.stroke()
+  if(drag?.ready){dot(u,v,6,'#5365a44d');dot(u,v,4.6,'white')}
   dot(u,v,3.5,'#303958');dot(u,v,2.7,'white');dot(u,v,1.9,'#5365a4')
   dot(x+t*dx,y+t*dy,3.4,'white');dot(x+t*dx,y+t*dy,2.6,'#ed795f')
  }
  if(!m&&data.level===1){for(let x of [41,59]){dot(x,63,1.65,'#333043');dot(x-.4,62.5,.45,'white')}dot(50,76,2.4,'#333043')}
  ctx.restore()
 }
+function showGuide(move){
+ route.hidden=!move||!!drag||busy
+ if(route.hidden)return
+ const [x,y,u,v]=move
+ Object.assign(route.style,{left:x+'%',top:(y+offset(data.step))+'%',
+  width:Math.hypot(u-x,v-y)+'%',transform:'rotate('+Math.atan2(v-y,u-x)+'rad)'})
+}
+function celebrate(){
+ if(matchMedia('(prefers-reduced-motion:reduce)').matches)return
+ board.classList.add('complete')
+ for(let i=0;i<18;i++){
+  const piece=document.createElement('i'),angle=i*Math.PI/9
+  piece.style.background=['#5365a4','#e88b78','#dfad5b'][i%3]
+  burst.append(piece)
+  const radius=board.clientWidth*(.37+.085*(i%2))
+  const x=Math.cos(angle)*radius,y=Math.sin(angle)*radius
+  const flight=piece.animate([
+   {transform:'scale(.1)',opacity:0},
+   {transform:'translate('+x*.74+'px,'+(y*.74-12)+'px) rotate(135deg)',opacity:1,offset:.34},
+   {transform:'translate('+x+'px,'+(y+15)+'px) rotate(340deg)',opacity:0}
+  ],{duration:780+i%4*60,easing:'ease-out'})
+  flight.onfinish=()=>piece.remove()
+ }
+}
 function render(){
  const [name,,moves]=puzzles[data.level],done=data.step===moves.length
+ showGuide(moves[data.step])
+ if(!done){board.classList.remove('complete');burst.replaceChildren()}
  if(done&&!data.wins.includes(data.level))data.wins.push(data.level)
  save();titleText.textContent=name
  count.textContent='LEVEL 0'+(data.level+1)+'  ·  '+(done?'COMPLETE':'FOLD '+(data.step+1)+' OF '+moves.length)
@@ -128,23 +155,26 @@ function render(){
  levels.replaceChildren(...puzzles.map(([n],i)=>{let b=document.createElement('button');b.textContent='0'+(i+1)+'   '+n+(data.wins.includes(i)?'   ✓':'');b.onclick=()=>{menu.close();start(i)};return b}))
  draw()
 }
-function start(i){if(busy||drag)return;data.level=i;data.step=0;render()}
+function start(i){if(busy||drag)return;data.level=i;data.step=0;render()
+ board.classList.remove('arrive')
+ void board.offsetWidth
+ board.classList.add('arrive')}
 play.onclick=()=>{prepareAudio();home.hidden=true;game.hidden=false;render()}
 sound.onclick=()=>{data.mute=!data.mute;render();if(data.mute)playing?.stop();else rustle()}
 next.onclick=()=>{if(data.level===2){game.hidden=true;home.hidden=false;start(0)}else start(data.level+1)}
 undo.onclick=()=>{if(!busy&&!drag&&data.step){data.step--;render()}}
 reset.onclick=()=>start(data.level)
 function settle(from,end){
- busy=true;if(end)rustle()
+ busy=true;route.hidden=true;if(end)rustle()
  const begin=performance.now()
- const duration=matchMedia('(prefers-reduced-motion:reduce)').matches?1:end?200+220*(1-from):320
+ const duration=matchMedia('(prefers-reduced-motion:reduce)').matches?1:end?155+290*(1-from):300
  function frame(now){
   const t=Math.max(0,Math.min(1,(now-begin)/duration))
   const ease=.5-.5*Math.cos(Math.PI*t)
-  const progress=end?from+(1-from)*ease:from*(1-t)**2*Math.cos(5*t)**2
+  const progress=end?from+(1-from)*ease:from*(1-t)**3*(1+3*t)
   draw(progress,end*ease)
   if(t<1)requestAnimationFrame(frame)
-  else{busy=false;data.step+=end;render()}
+  else{busy=false;data.step+=end;render();if(end&&data.step===puzzles[data.level][2].length)celebrate()}
  }
  requestAnimationFrame(frame)
 }
@@ -154,15 +184,24 @@ paper.onpointerdown=e=>{
  if(!m||busy||drag)return
  let [x,y,u,v]=m,k=100/paper.offsetWidth,shift=offset(data.step)
  if(Math.hypot(e.offsetX*k-x,e.offsetY*k-y-shift)>10)return
+ route.hidden=true
  paper.setPointerCapture(e.pointerId)
- drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:u-x,dy:v-y,k,t:0,miss:0}
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:u-x,dy:v-y,k,t:0,ready:false}
 }
 paper.onpointermove=e=>{
  if(drag?.id!==e.pointerId)return
  let {x,y,dx,dy,k}=drag
  const px=(e.clientX-x)*k,py=(e.clientY-y)*k
- drag.t=Math.max(0,Math.min(1,(px*dx+py*dy)/(dx*dx+dy*dy)))
- drag.miss=Math.abs(px*dy-py*dx)/Math.hypot(dx,dy)
+ const length=Math.hypot(dx,dy)
+ const along=(px*dx+py*dy)/(length*length)
+ const cross=Math.abs(px*dy-py*dx)/length
+ // Allow a small overshoot. A wider exit threshold prevents flicker near the ring.
+ const radius=Math.min(length*.38,Math.max(7,32*k))
+ const band=drag.ready?1.18:1
+ drag.ready=along>=1-Math.max(.25,radius/length)*band&&along<=1+radius*band/length&&cross<=radius*band
+ const raw=Math.max(0,Math.min(1,along))
+ const pull=Math.max(0,1-Math.hypot(px-dx,py-dy)/(radius*1.6))
+ drag.t=raw+(1-raw)*pull*pull*(3-2*pull)
  if(!drag.queued){
   const current=drag
   current.queued=true
@@ -172,9 +211,9 @@ paper.onpointermove=e=>{
 paper.onpointerup=paper.onpointercancel=paper.onlostpointercapture=e=>{
  if(drag?.id!==e.pointerId)return
  if(e.type==='pointerup')paper.onpointermove(e)
- const {t,miss}=drag
+ const {t,ready}=drag
  drag=null
- settle(t,+(e.type==='pointerup'&&t>=.72&&miss<=12))
+ settle(t,+(e.type==='pointerup'&&ready))
 }
 menu.onclick=e=>{if(e.clientX>menu.offsetWidth)menu.close()}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')

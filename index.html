@@ -9,12 +9,31 @@ b{font-family:ui-rounded,'Arial Rounded MT Bold',system-ui;font-weight:800;color
 button{cursor:pointer;font:600 16px system-ui;border:0;color:inherit;background:none;padding:13px 17px;border-radius:28px;touch-action:manipulation}
 .primary{background:#5365a4;color:white;min-width:176px;box-shadow:0 7px 16px #43558828;padding:15px 26px}button:active{transform:scale(.96)}button:disabled{opacity:.35}
 header,footer{display:flex;width:min(100%,480px);align-items:center;justify-content:space-between}header button{font-size:21px}header b{font-size:29px}
-small{color:#657198;letter-spacing:2px;font-weight:700;margin-top:4vh}h2{margin:5px 0;font-size:27px}canvas{width:min(98%,52dvh,460px,calc(100dvh - 300px));flex:none;aspect-ratio:1;touch-action:none;margin:auto;cursor:grab}p{font-size:15px;margin:12px 0 24px}footer{justify-content:center;gap:12px}footer button{background:#eceaf0}
+small{color:#657198;letter-spacing:2px;font-weight:700;margin-top:4vh}h2{margin:5px 0;font-size:27px}#board{position:relative;width:min(98%,52dvh,460px,calc(100dvh - 300px));flex:none;aspect-ratio:1;margin:auto}canvas{display:block;width:100%;touch-action:none;cursor:grab}p{font-size:15px;margin:12px 0 24px}footer{justify-content:center;gap:12px}footer button{background:#eceaf0}
 dialog{margin:0;height:100dvh;max-height:none;width:min(315px,87vw);border:0;background:#fffaf5;color:inherit;padding:50px 20px;text-align:left}dialog::backdrop{background:#20274b55}dialog button{display:block;text-align:left;width:100%}dialog b{font-size:30px;margin-left:14px}hr{border:0;border-top:1px solid #dedce4}dialog p{margin:10px 16px}
+
+#route,#burst{position:absolute;pointer-events:none}
+#route{height:0;transform-origin:left center}
+#route i{position:absolute;left:46%;width:11px;height:11px;top:-5px;border:solid white;border-width:3px 3px 0 0;transform:rotate(45deg);filter:drop-shadow(1px 1px 2px #25305f)}
+#burst{inset:0;overflow:hidden}
+#burst i{position:absolute;left:50%;top:50%;width:10px;height:14px;clip-path:polygon(0 0,100% 26%,24% 100%)}
+footer{min-height:56px}
+@media(prefers-reduced-motion:no-preference){
+ #route i{animation:guide 1.9s ease-in-out infinite}
+ section:not([hidden]){animation:enter .32s ease-out}
+ dialog[open]{animation:slide .23s ease-out}
+ #board.arrive{animation:enter .32s ease-out}
+ #board.complete canvas{animation:lift .64s ease-out}
+ #board.complete + p,#next:not([hidden]){animation:enter .4s ease-out}
+}
+@keyframes guide{0%,100%{left:23%;opacity:0}18%,67%{opacity:1}83%{left:71%;opacity:0}}
+@keyframes enter{from{opacity:0;transform:translateY(9px)}}
+@keyframes slide{from{transform:translateX(-100%)}}
+@keyframes lift{35%{transform:translateY(-6px) scale(1.045)}70%{transform:scale(.99)}}
 </style>
 <section id=home><img src="icon-512.png" alt="Indigo and coral paper crane"><b>fold<span>ly</span></b><button class=primary id=play>Play</button></section>
 <section id=game hidden><header><button aria-label="Menu" onclick="menu.showModal()">☰</button><b>fold<span>ly</span></b><button id=sound aria-label="Toggle sound">♫</button></header>
-<small id=count></small><h2 id=titleText></h2><canvas width=1200 height=1200 id=paper aria-label="Drag the coral dot to the ring"></canvas><p id=hint aria-live=polite></p>
+<small id=count></small><h2 id=titleText></h2><div id=board><canvas width=1200 height=1200 id=paper aria-label="Drag the coral dot to the ring"></canvas><div id=route hidden aria-hidden=true><i></i></div><div id=burst aria-hidden=true></div></div><p id=hint aria-live=polite></p>
 <footer><button id=undo>Undo</button><button id=fold>Fold</button><button id=reset>Restart</button><button class=primary id=next hidden></button></footer></section>
-<dialog id=menu><b>fold<span>ly</span></b><button onclick="menu.close();game.hidden=true;home.hidden=false">Home</button><hr><div id=levels></div><hr><label style="display:block;padding:14px"><input type="checkbox" id=assist> Show Fold button</label><button onclick="location.reload()">Refresh</button><button onclick="tips.hidden=!tips.hidden">Install app</button><p hidden id=tips>On iPhone, open Safari’s Share menu and choose Add to Home Screen. On Android, choose Install app or Add to Home screen in Chrome’s menu.</p><button onclick="menu.close()">Close</button><p>foldly v1.1.1</p></dialog>
+<dialog id=menu><b>fold<span>ly</span></b><button onclick="menu.close();game.hidden=true;home.hidden=false">Home</button><hr><div id=levels></div><hr><label style="display:block;padding:14px"><input type="checkbox" id=assist> Show Fold button</label><button onclick="location.reload()">Refresh</button><button onclick="tips.hidden=!tips.hidden">Install app</button><p hidden id=tips>On iPhone, open Safari’s Share menu and choose Add to Home Screen. On Android, choose Install app or Add to Home screen in Chrome’s menu.</p><button onclick="menu.close()">Close</button><p>foldly v1.2</p></dialog>
 <script src="game.js"></script></html>
