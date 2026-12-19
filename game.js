@@ -57,7 +57,7 @@ const dailyIndex=day=>((day*7)%30+30)%30
 const tier=i=>tiers[Math.floor(i%15/5)]
 const hard=()=>data.mode==='challenge'
 const guided=()=>data.mode==='library'
-const visibleGuide=()=>!hard()||data.reveal===data.step
+const visibleGuide=()=>memory()?watching:!hard()||data.reveal===data.step
 const unlocked=i=>i===0||data.wins.includes(i)||data.wins.includes(i-1)||data.legacy===i
 const number=i=>String(i+1).padStart(2,'0')
 if(!data.mode){
@@ -71,17 +71,19 @@ function storeRun(){
  data.sessions[data.mode]=Object.fromEntries(fields.map(k=>[k,data[k]]))
 }
 function begin(i,mode,reset=false){
- if(busy||drag||(mode!=='daily'&&!unlocked(i)))return
+ if(busy||drag||(['library','challenge'].includes(mode)&&!unlocked(i)))return
  storeRun()
  const old=data.sessions[mode]
- const resume=!reset&&old?.level===i&&old.step<puzzles[i][2].length&&(mode!=='daily'||old.day===dayNumber())
+ const resume=mode!=='memory'&&!reset&&old?.level===i&&old.step<puzzles[i][2].length&&(mode!=='daily'||old.day===dayNumber())
  const fresh={mode,level:i,step:0,hints:2,misses:0,reveal:-1,scored:!!data.scoring,day:dayNumber(),finished:false}
  Object.assign(data,fresh,resume?old:{})
- prepareAudio();gallery.hidden=home.hidden=true;game.hidden=false
+ exitMode();prepareAudio();gallery.hidden=home.hidden=true;game.hidden=false
  render()
  board.classList.remove('arrive')
  void board.offsetWidth
  board.classList.add('arrive')
+ if(zen())calm()
+ if(memory()){watch();watchAgain.textContent='Skip'}
 }
 function streak(today=dayNumber()){
  let best=0,run=0,last
@@ -170,17 +172,22 @@ scoring.onchange=()=>{data.scoring=scoring.checked;save()}
 tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{view=b.dataset.view;showGallery()})
 function showGallery(){
  if(busy||drag)return
- storeRun();save()
+ exitMode();storeRun();save()
+ extras.hidden=!['library','zen','memory'].includes(view)
+ memoryMode.setAttribute('aria-pressed',view==='memory')
+ zenMode.setAttribute('aria-pressed',view==='zen')
  menu.close();home.hidden=game.hidden=true;gallery.hidden=false
  levels.replaceChildren();stats.replaceChildren();shelf.scrollTop=0
  tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view))
  dailyCard.hidden=view!=='library';scoreOption.hidden=view!=='challenge';stats.hidden=view!=='badges'
- pageTitle.textContent={library:'Choose a figure',collection:'My Collection',challenge:'Challenge Mode',badges:'Achievements'}[view]
+ pageTitle.textContent={memory:'Memory Mode',zen:'Zen Mode',library:'Choose a figure',collection:'My Collection',challenge:'Challenge Mode',badges:'Achievements'}[view]
  refreshDaily()
  if(view==='badges'){awards();return}
  const album=view==='collection',challenge=view==='challenge'
  const total=Object.keys(data.album).length
- progress.textContent=album?(total?total+' of 30 collected · Latest paper style saved per figure.':'Complete a figure in any mode to save it here.'):
+ progress.textContent=view==='memory'?'Watch each fold, then repeat the sequence without guides. Watch again anytime.':
+  view==='zen'?'Choose any figure. Fold at your own pace with quiet surf, or mute the sound.':
+  album?(total?total+' of 30 collected · Latest paper style saved per figure.':'Complete a figure in any mode to save it here.'):
   challenge?'Two hints per figure. Follow the dot to the ring without crease lines. Scoring starts at 100. Each hint costs 10 and each missed fold costs 5.':
   data.wins.length===30?'All 30 complete · Pick a figure to fold again.':data.wins.length+' of 30 complete · Finish a guided figure to unlock the next.'
  let group=-1
@@ -194,16 +201,17 @@ function showGallery(){
   }
   const button=document.createElement('button'),pic=document.createElement('canvas'),state=document.createElement('em')
   const run=data.sessions[view]
-  const current=run?.level===i&&run.step<puzzles[i][2].length
-  button.disabled=!album&&!unlocked(i)
+  const current=view!=='memory'&&run?.level===i&&run.step<puzzles[i][2].length
+  button.disabled=['library','challenge'].includes(view)&&!unlocked(i)
   if(current)button.className='current'
-  const status=challenge?(data.best[i]!=null?data.best[i]+' pts':data.challenges.includes(i)?'Done ✓':'Play'):data.wins.includes(i)?'Done ✓':'Play'
+  const status=['memory','zen'].includes(view)?'Play':challenge?(data.best[i]!=null?data.best[i]+' pts':data.challenges.includes(i)?'Done ✓':'Play'):data.wins.includes(i)?'Done ✓':'Play'
   state.textContent=number(i)+' · '+(album?'View':button.disabled?'Locked':current&&run.step?'Resume':status)
   pic.width=pic.height=216
   preview(pic,i,album?data.album[i]:prefs)
   button.append(state,pic,name)
   button.onclick=()=>{
    if(album){
+    exportSaved.onclick=()=>exportFigure(i)
     exhibitTitle.textContent=name
     preview(exhibitPic,i,data.album[i])
     exhibit.style.background=themes[data.album[i].theme]
@@ -341,7 +349,7 @@ function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step,
   ctx.strokeStyle='#ffffff99';ctx.lineWidth=.4;ctx.stroke()
   ctx.restore()
  }
- if(m&&!busy){
+ if(m&&!busy&&(!memory()||watching)){
   const [x,y,u,v]=m,dx=u-x,dy=v-y,l=Math.hypot(dx,dy)
   ctx.save();ctx.beginPath()
   if(visibleGuide())layers.forEach(([poly])=>{ctx.moveTo(...poly[0]);poly.slice(1).forEach(p=>ctx.lineTo(...p));ctx.closePath()})
@@ -397,24 +405,30 @@ function render(){
  if(!done){board.classList.remove('complete');burst.replaceChildren()}
  if(done)finish()
  save();titleText.textContent=name
- const label=hard()?'CHALLENGE':guided()?tier(data.level).toUpperCase():'DAILY'
+ const label=memory()?'MEMORY':zen()?'ZEN':hard()?'CHALLENGE':guided()?tier(data.level).toUpperCase():'DAILY'
  count.textContent=number(data.level)+' · '+label+' · '+(done?'COMPLETE':'FOLD '+(data.step+1)+' OF '+moves.length)
  hint.textContent=done?(hard()&&data.scored?points()+' points · Best '+data.best[data.level]:
   data.mode==='daily'?(data.day===dayNumber()?'Daily complete · '+streak().now+' day streak':'New daily available · Return to Levels'):'Added to My Collection'):
-  hard()?(visibleGuide()?'Hint shown for this fold':'Fold from the dot to the ring')+(data.scored?' · '+points()+' pts':''):
+  memory()?'Your turn · Repeat the fold from memory':hard()?(visibleGuide()?'Hint shown for this fold':'Fold from the dot to the ring')+(data.scored?' · '+points()+' pts':''):
   data.assist?'Drag the dot to the ring, or tap Fold.':'Drag the coral dot to the ring.'
  undo.disabled=!data.step||done&&hard()
- fold.hidden=done||!data.assist||hard();next.hidden=!done
+ fold.hidden=done||memory()||hard()||(!data.assist&&!zen());next.hidden=!done
+ printFigure.hidden=!done
+ watchAgain.hidden=!memory()||done
+ watchAgain.textContent='Watch'
+ paper.setAttribute('aria-label',memory()?'Repeat the fold from memory':'Drag the coral dot to the ring')
  helpFold.hidden=!hard()||done;helpFold.disabled=!data.hints||visibleGuide()
  helpFold.textContent='Hint · '+(data.hints??2)
- next.textContent=!guided()||data.level===puzzles.length-1?'Finish':'Next level'
+ next.textContent=zen()?'Next':!guided()||data.level===puzzles.length-1?'Finish':'Next level'
  sound.textContent=data.mute?'♪ ×':'♫'
  draw()
 }
 play.onclick=()=>{view='library';showGallery()}
-sound.onclick=()=>{data.mute=!data.mute;render();if(data.mute)playing?.stop();else rustle()}
-next.onclick=()=>{if(!guided()||data.level===puzzles.length-1)showGallery();else begin(data.level+1,'library')}
-undo.onclick=()=>{if(!busy&&!drag&&data.step&&!undo.disabled){data.step--;data.reveal=-1;render()}}
+sound.onclick=()=>{data.mute=!data.mute;if(watching){save();sound.textContent=data.mute?'♪ ×':'♫'}else render();if(zen()){prepareAudio();calm()};if(data.mute)playing?.stop();else rustle()}
+memoryMode.onclick=()=>{view=view==='memory'?'library':'memory';showGallery()}
+zenMode.onclick=()=>{view=view==='zen'?'library':'zen';showGallery()}
+next.onclick=()=>{if(zen()){begin((data.level+1)%puzzles.length,'zen',true);return}if(!guided()||data.level===puzzles.length-1)showGallery();else begin(data.level+1,'library')}
+undo.onclick=()=>{if(!watching&&!busy&&!drag&&data.step&&!undo.disabled){data.step--;data.reveal=-1;render()}}
 reset.onclick=()=>begin(data.mode==='daily'?dailyIndex(dayNumber()):data.level,data.mode,true)
 helpFold.onclick=()=>{
  if(!hard()||busy||drag||!data.hints||visibleGuide()||data.finished)return
@@ -437,9 +451,12 @@ function settle(from,end){
 fold.onclick=()=>{if(!busy&&!drag&&!hard()&&!fold.hidden)settle(0,1)}
 paper.onpointerdown=e=>{
  let m=puzzles[data.level][2][data.step]
- if(!m||busy||drag)return
+ if(!m||busy||drag||watching)return
  let [x,y,u,v]=m,k=100/paper.offsetWidth,shift=offset(data.step)
- if(Math.hypot(e.offsetX*k-x,e.offsetY*k-y-shift)>10)return
+ if(Math.hypot(e.offsetX*k-x,e.offsetY*k-y-shift)>10){
+  if(memory())hint.textContent='Try a different starting point, or tap Watch.'
+  return
+ }
  route.hidden=true
  paper.setPointerCapture(e.pointerId)
  drag={id:e.pointerId,x:e.clientX,y:e.clientY,dx:u-x,dy:v-y,k,t:0,ready:false}

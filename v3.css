@@ -1,0 +1,30 @@
+#extras,.tools{display:flex;justify-content:center;gap:6px;width:100%;margin:5px auto}
+#extras{margin:0 0 13px}
+#extras button,.tools button,footer button,footer .primary,#archive{font-size:clamp(11px,3.3vw,14px);padding:12px 9px}
+#extras button,.tools button{flex:1;background:#ffffffb8;min-height:42px}
+#extras button[aria-pressed=true],.tools button[aria-pressed=true],#keep,#confirmSave,#getPNG{background:#5365a4;color:white}
+#extras,#desk .tools{max-width:460px}
+#game footer{flex-wrap:wrap}
+#desk small{margin:8px 0 0}
+#sheet{width:min(100%,460px,calc(100dvh - 355px));min-width:160px;margin:auto;cursor:crosshair}
+#notice{margin:5px auto;min-height:36px;font-size:13px;max-width:390px}
+#desk{justify-content:flex-start;overflow:auto}
+#desk>*{flex:none}
+.panel{height:auto;width:min(420px,94vw);max-height:90dvh;margin:auto;border-radius:20px;padding:18px;background:var(--theme,#f8f5f0)}
+.panel header button{width:auto;font-size:14px}
+.panel input{font:16px system-ui;padding:12px;border-radius:12px;border:1px solid #5365a438;width:100%;margin:10px 0}
+.panel h2{font-size:21px}
+.panel p{margin:10px 0;font-size:13px}
+#poster{width:min(100%,44dvh);margin:auto}
+#savedList article{display:flex;border-top:1px solid #5365a432;align-items:center}
+#savedList canvas{width:60px;touch-action:pan-y}
+#savedList button{font-size:14px;overflow-wrap:anywhere}
+#savedList button:last-child{width:auto;font-size:12px;color:#91404b}
+#menu{overflow:auto}
+#exhibit button{padding:10px}
+@media(max-height:640px){#game small{margin-top:6px}#game{justify-content:flex-start;overflow:auto}#game>*{flex:none}}
+#angleControl{display:flex;align-items:center;gap:10px;font-size:13px;width:min(100%,360px);min-height:36px}
+#foldAngle{flex:1;min-width:0}
+#degrees{width:37px}
+#desk:has(#angleControl:not([hidden])) #sheet{width:min(100%,460px,calc(100dvh - 402px))}
+#pieceTitle{max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
