@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f8f5f0"><title>foldly</title>
+<link rel=manifest href="manifest.webmanifest"><link rel=icon href="favicon.ico"><link rel=apple-touch-icon href="icon-192.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f8f5f0;color:#303958;font:16px system-ui;text-align:center;user-select:none;-webkit-user-select:none}section{height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:max(16px,env(safe-area-inset-top)) 18px max(22px,env(safe-area-inset-bottom))} [hidden]{display:none!important}
+img{width:min(61vw,33dvh,295px);mix-blend-mode:multiply;filter:drop-shadow(0 13px 10px #30395814);animation:float 6s ease-in-out infinite}
+@keyframes float{50%{transform:translateY(-7px) rotate(-1deg)}}@media(prefers-reduced-motion:reduce){img{animation:none}}
+b{font-family:ui-rounded,'Arial Rounded MT Bold',system-ui;font-weight:800;color:#5365a4;letter-spacing:-.065em}span{color:#e88b78}
+#home b{font-size:clamp(54px,9dvh,82px);line-height:1;margin:1vh 0 8vh}
+button{cursor:pointer;font:600 16px system-ui;border:0;color:inherit;background:none;padding:13px 17px;border-radius:28px;touch-action:manipulation}
+.primary{background:#5365a4;color:white;min-width:176px;box-shadow:0 7px 16px #43558828;padding:15px 26px}button:active{transform:scale(.96)}button:disabled{opacity:.35}
+header,footer{display:flex;width:min(100%,480px);align-items:center;justify-content:space-between}header button{font-size:21px}header b{font-size:29px}
+small{color:#657198;letter-spacing:2px;font-weight:700;margin-top:4vh}h2{margin:5px 0;font-size:27px}canvas{width:min(98%,52dvh,460px);aspect-ratio:1;touch-action:none;margin:auto;cursor:grab}p{font-size:15px;margin:12px 0 24px}footer{justify-content:center;gap:12px}footer button{background:#eceaf0}
+dialog{margin:0;height:100dvh;max-height:none;width:min(315px,87vw);border:0;background:#fffaf5;color:inherit;padding:50px 20px;text-align:left}dialog::backdrop{background:#20274b55}dialog button{display:block;text-align:left;width:100%}dialog b{font-size:30px;margin-left:14px}hr{border:0;border-top:1px solid #dedce4}dialog p{margin:10px 16px}
+</style>
+<section id=home><img src="icon-512.png" alt="Indigo and coral paper crane"><b>fold<span>ly</span></b><button class=primary id=play>Play</button></section>
+<section id=game hidden><header><button aria-label="Menu" onclick="menu.showModal()">☰</button><b>fold<span>ly</span></b><button id=sound aria-label="Toggle sound">♫</button></header>
+<small id=count></small><h2 id=titleText></h2><canvas width=1200 height=1200 id=paper aria-label="Drag the coral dot to the ring"></canvas><p id=hint aria-live=polite></p>
+<footer><button id=undo>Undo</button><button id=fold>Fold</button><button id=reset>Restart</button><button class=primary id=next hidden></button></footer></section>
+<dialog id=menu><b>fold<span>ly</span></b><button onclick="menu.close();game.hidden=true;home.hidden=false">Home</button><hr><div id=levels></div><hr><button onclick="location.reload()">Refresh</button><button onclick="tips.hidden=!tips.hidden">Install app</button><p hidden id=tips>On iPhone, open Safari’s Share menu and choose Add to Home Screen. On Android, choose Install app or Add to Home screen in Chrome’s menu.</p><button onclick="menu.close()">Close</button><p>foldly v1.0</p></dialog>
+<script src="game.js"></script></html>
