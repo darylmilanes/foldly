@@ -24,6 +24,7 @@ puzzles.push(
  ['Rocket',narrow,[...point,[30,92,50,72],[70,92,50,72],[30,50,50,50],[70,50,50,50],[50,92,50,62],[50,8,50,16]],'#7185b6','#e5866f'],
  ['Bear Cub',diamond,[...ears,[32,32,32,49],[50,75,50,66],[50,70.5,50,65]],'#a76b51','#eec399']
 )
+expandFigures(puzzles,diamond,square)
 const ctx=paper.getContext('2d'), key='foldly-v1'
 ctx.scale(12,12)
 let data=JSON.parse(localStorage.getItem(key)||'{"level":0,"step":0,"wins":[],"mute":false}')
@@ -48,8 +49,91 @@ const tiers=['Beginner','Intermediate','Advanced']
 const palettes=[null,['#465793','#93b7ea'],['#b94660','#ffaea0'],['#28786e','#99d5ad'],['#ab6928','#ffda82'],['#785598','#d9afe5']]
 const themes=['#f8f5f0','#e5effb','#e3f1e7','#fae6e5']
 const prefs=data.style??={color:0,pattern:0,texture:0,theme:0}
-const unlocked=i=>i===0||data.wins.includes(i)||data.wins.includes(i-1)||data.level===i
+// The daily index uses calendar dates on the device, including across DST.
+function dayNumber(date=new Date()){
+ return Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000)
+}
+const dailyIndex=day=>((day*7)%30+30)%30
+const tier=i=>tiers[Math.floor(i%15/5)]
+const hard=()=>data.mode==='challenge'
+const guided=()=>data.mode==='library'
+const visibleGuide=()=>!hard()||data.reveal===data.step
+const unlocked=i=>i===0||data.wins.includes(i)||data.wins.includes(i-1)||data.legacy===i
 const number=i=>String(i+1).padStart(2,'0')
+if(!data.mode){
+ data.mode='library';data.legacy=data.level
+ data.album=Object.fromEntries(data.wins.map(i=>[i,{...prefs}]))
+ data.sessions={};data.best={};data.challenges=[];data.days=[]
+}
+let view=data.mode==='daily'?'library':data.mode
+const fields=['mode','level','step','hints','misses','reveal','scored','day','finished']
+function storeRun(){
+ data.sessions[data.mode]=Object.fromEntries(fields.map(k=>[k,data[k]]))
+}
+function begin(i,mode,reset=false){
+ if(busy||drag||(mode!=='daily'&&!unlocked(i)))return
+ storeRun()
+ const old=data.sessions[mode]
+ const resume=!reset&&old?.level===i&&old.step<puzzles[i][2].length&&(mode!=='daily'||old.day===dayNumber())
+ const fresh={mode,level:i,step:0,hints:2,misses:0,reveal:-1,scored:!!data.scoring,day:dayNumber(),finished:false}
+ Object.assign(data,fresh,resume?old:{})
+ prepareAudio();gallery.hidden=home.hidden=true;game.hidden=false
+ render()
+ board.classList.remove('arrive')
+ void board.offsetWidth
+ board.classList.add('arrive')
+}
+function streak(today=dayNumber()){
+ let best=0,run=0,last
+ for(const day of data.days){
+  run=day===last+1?run+1:1
+  best=Math.max(best,run);last=day
+ }
+ return {best,now:last===today||last===today-1?run:0}
+}
+const points=()=>Math.max(0,100-10*(2-data.hints)-5*data.misses)
+function finish(){
+ if(data.finished)return
+ data.finished=true
+ const i=data.level
+ data.album[i]={...prefs}
+ if(guided()&&!data.wins.includes(i))data.wins.push(i)
+ if(hard()){
+  if(!data.challenges.includes(i))data.challenges.push(i)
+  if(data.scored)data.best[i]=Math.max(data.best[i]??0,points())
+ }
+ if(data.mode==='daily'&&data.day===dayNumber()&&!data.days.includes(data.day)){
+  data.days.push(data.day);data.days.sort((a,b)=>a-b)
+ }
+}
+function awards(){
+ const collected=Object.keys(data.album).length
+ const top=Math.max(0,...Object.values(data.best))
+ const records=[
+ ['First fold','Collect your first figure',collected,1],
+ ['Paper artist','Collect 10 figures',collected,10],
+ ['Full shelf','Collect every figure',collected,30],
+ ['Trailblazer','Complete 15 guided levels',data.wins.length,15],
+ ['Master folder','Complete all guided levels',data.wins.length,30],
+ ['Independent','Finish a challenge',data.challenges.length,1],
+ ['Perfect crease','Score 100 in a challenge',top,100],
+ ['Three in a row','Fold on 3 consecutive daily puzzles',streak().best,3],
+ ['Seven in a row','Keep a 7-day streak',streak().best,7]]
+ for(const [label,value] of [['Collected',collected+'/30'],['Guided levels',Math.round(data.wins.length/30*100)+'%'],['Challenges won',data.challenges.length],['Best score',Object.keys(data.best).length?top:'—'],['Daily puzzles',data.days.length],['Best streak',streak().best+' days']]){
+  const card=document.createElement('article')
+  card.innerHTML='<strong>'+value+'</strong>'+label;stats.append(card)
+ }
+ let earned=0
+ for(const [name,desc,value,target] of records){
+  const won=value>=target
+  if(won)earned++
+  const badge=document.createElement('article')
+  badge.className='award'+(won?' earned':'')
+  badge.innerHTML='<i>'+(won?'✓':'◇')+'</i><div><strong>'+name+'</strong>'+desc+' · '+Math.min(value,target)+'/'+target+'<progress max="'+target+'" value="'+value+'"></progress></div>'
+  stats.append(badge)
+ }
+ progress.textContent=earned+' of '+records.length+' badges earned'
+}
 function tile(kind){
  const c=document.createElement('canvas'),g=c.getContext('2d')
  c.width=c.height=48
@@ -63,34 +147,68 @@ function tile(kind){
  return result
 }
 const prints=[null,tile(1),tile(2),tile(3)],surfaces=[texture,null,tile(4)]
-function preview(canvas,i){
+function preview(canvas,i,style=prefs){
  const brush=canvas.getContext('2d')
  brush.setTransform(canvas.width/100,0,0,canvas.height/100,0,0)
- draw(0,0,brush,i,puzzles[i][2].length)
+ draw(0,0,brush,i,puzzles[i][2].length,style)
 }
+function refreshDaily(){
+ const day=dayNumber(),i=dailyIndex(day)
+ dailyCard.dataset.day=day
+ preview(dailyPic,i)
+ dailyName.textContent=puzzles[i][0]
+ streakLine.textContent=(data.days.includes(day)?'Done ✓':tier(i))+' · '+streak().now+' day streak'
+}
+dailyCard.onclick=()=>{
+ if(+dailyCard.dataset.day!==dayNumber()){refreshDaily();return}
+ begin(dailyIndex(dayNumber()),'daily')
+}
+setInterval(()=>{if(!gallery.hidden&&+dailyCard.dataset.day!==dayNumber())refreshDaily()},30000)
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!gallery.hidden)refreshDaily()})
+scoring.checked=!!data.scoring
+scoring.onchange=()=>{data.scoring=scoring.checked;save()}
+tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{view=b.dataset.view;showGallery()})
 function showGallery(){
+ if(busy||drag)return
+ storeRun();save()
  menu.close();home.hidden=game.hidden=true;gallery.hidden=false
- levels.replaceChildren()
- progress.textContent=data.wins.length===15?'All 15 complete · Pick a figure to fold again.':data.wins.length+' of 15 complete · Finish a figure to unlock the next.'
+ levels.replaceChildren();stats.replaceChildren();shelf.scrollTop=0
+ tabs.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view))
+ dailyCard.hidden=view!=='library';scoreOption.hidden=view!=='challenge';stats.hidden=view!=='badges'
+ pageTitle.textContent={library:'Choose a figure',collection:'My Collection',challenge:'Challenge Mode',badges:'Achievements'}[view]
+ refreshDaily()
+ if(view==='badges'){awards();return}
+ const album=view==='collection',challenge=view==='challenge'
+ const total=Object.keys(data.album).length
+ progress.textContent=album?(total?total+' of 30 collected · Latest paper style saved per figure.':'Complete a figure in any mode to save it here.'):
+  challenge?'Two hints per figure. Follow the dot to the ring without crease lines. Scoring starts at 100. Each hint costs 10 and each missed fold costs 5.':
+  data.wins.length===30?'All 30 complete · Pick a figure to fold again.':data.wins.length+' of 30 complete · Finish a guided figure to unlock the next.'
+ let group=-1
  puzzles.forEach(([name],i)=>{
-  if(i%5===0){
+  if(album&&!data.album[i])return
+  if(group!==Math.floor(i/5)){
+   group=Math.floor(i/5)
    const heading=document.createElement('h3')
-   heading.textContent=tiers[i/5]
+   heading.textContent=(i<15?'Series 1':'Series 2')+' · '+tier(i)
    levels.append(heading)
   }
   const button=document.createElement('button'),pic=document.createElement('canvas'),state=document.createElement('em')
-  const current=i===data.level&&data.step<puzzles[i][2].length
-  button.disabled=!unlocked(i)
+  const run=data.sessions[view]
+  const current=run?.level===i&&run.step<puzzles[i][2].length
+  button.disabled=!album&&!unlocked(i)
   if(current)button.className='current'
-  state.textContent=number(i)+' · '+(button.disabled?'Locked':current&&data.step?'Resume':data.wins.includes(i)?'Done ✓':'Play')
-  pic.width=pic.height=240
-  preview(pic,i)
+  const status=challenge?(data.best[i]!=null?data.best[i]+' pts':data.challenges.includes(i)?'Done ✓':'Play'):data.wins.includes(i)?'Done ✓':'Play'
+  state.textContent=number(i)+' · '+(album?'View':button.disabled?'Locked':current&&run.step?'Resume':status)
+  pic.width=pic.height=216
+  preview(pic,i,album?data.album[i]:prefs)
   button.append(state,pic,name)
   button.onclick=()=>{
-   if(!unlocked(i)||busy||drag)return
-   prepareAudio();gallery.hidden=true;game.hidden=false
-   if(i===data.level&&data.step<puzzles[i][2].length)render()
-   else start(i)
+   if(album){
+    exhibitTitle.textContent=name
+    preview(exhibitPic,i,data.album[i])
+    exhibit.style.background=themes[data.album[i].theme]
+    exhibit.showModal()
+   }else begin(i,view)
   }
   levels.append(button)
  })
@@ -125,7 +243,7 @@ for(const [key,label,options] of [
    choices.querySelectorAll('[data-key='+key+']').forEach(b=>b.setAttribute('aria-pressed',b===button))
    setTheme();save();preview(sample,data.level)
    if(!game.hidden)draw()
-   else levels.querySelectorAll('canvas').forEach(preview)
+   else {refreshDaily();if(view!=='collection')levels.querySelectorAll('canvas').forEach((canvas,i)=>preview(canvas,i))}
   }
   choices.append(button)
  })
@@ -186,7 +304,7 @@ function dot(x,y,r,color,ctx=paper.getContext("2d")){
  ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=color;ctx.fill()
 }
 function offset(step,level=data.level){return ([19,-18,10,0,0,18,-8,0,18][level]||0)*Math.min(1,Math.max(0,step-(level===2?4:0)))}
-function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step){
+function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step,style=prefs){
  const [name,shape,moves,...colors]=puzzles[level],m=moves[s]
  ctx.clearRect(0,0,100,100)
  let layers=[[shape,0]]
@@ -208,12 +326,12 @@ function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step)
   ctx.shadowColor='rgba(26,31,58,'+(.17+.22*height)+')'
   ctx.shadowBlur=9+42*height
   ctx.shadowOffsetX=height*18;ctx.shadowOffsetY=5+height*38
-  ctx.fillStyle=(palettes[prefs.color]||colors)[side];ctx.fill();ctx.shadowColor='transparent'
+  ctx.fillStyle=(palettes[style.color]||colors)[side];ctx.fill();ctx.shadowColor='transparent'
   const g=ctx.createLinearGradient(18,10,72,86)
   g.addColorStop(0,'#ffffff38')
   g.addColorStop(1,'#21255220')
   ctx.fillStyle=g;ctx.fill()
-  for(const finish of [surfaces[prefs.texture],prints[prefs.pattern]]){
+  for(const finish of [surfaces[style.texture],prints[style.pattern]]){
    if(finish){ctx.fillStyle=finish;ctx.fill()}
   }
   if(height){ctx.fillStyle='rgba(30,31,66,'+(.24*height)+')';ctx.fill()}
@@ -226,15 +344,16 @@ function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step)
  if(m&&!busy){
   const [x,y,u,v]=m,dx=u-x,dy=v-y,l=Math.hypot(dx,dy)
   ctx.save();ctx.beginPath()
-  layers.forEach(([poly])=>{ctx.moveTo(...poly[0]);poly.slice(1).forEach(p=>ctx.lineTo(...p));ctx.closePath()})
+  if(visibleGuide())layers.forEach(([poly])=>{ctx.moveTo(...poly[0]);poly.slice(1).forEach(p=>ctx.lineTo(...p));ctx.closePath()})
   ctx.clip();ctx.beginPath();ctx.moveTo((x+u)/2-100*dy/l,(y+v)/2+100*dx/l);ctx.lineTo((x+u)/2+100*dy/l,(y+v)/2-100*dx/l)
   ctx.strokeStyle='#29365b';ctx.lineWidth=.5;ctx.setLineDash([2,1.4]);ctx.stroke();ctx.restore()
-  ctx.strokeStyle='#fff';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(x+t*dx,y+t*dy);ctx.lineTo(u,v);ctx.stroke()
+  if(visibleGuide()){ctx.strokeStyle='#fff';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(x+t*dx,y+t*dy);ctx.lineTo(u,v);ctx.stroke()}
   if(drag?.ready){dot(u,v,6,'#5365a44d');dot(u,v,4.6,'white')}
   dot(u,v,3.5,'#303958');dot(u,v,2.7,'white');dot(u,v,1.9,'#5365a4')
   dot(x+t*dx,y+t*dy,3.4,'white');dot(x+t*dx,y+t*dy,2.6,'#ed795f')
  }
  if(!m){
+  markings(level,ctx,dot)
   if(level===13){dot(50,36,7,'#f7eee1',ctx);dot(50,36,5,'#3a4c80',ctx)}
   const face={1:[41,63,50,76],6:[42,57,50,64],9:[43,37,50,44],11:[39,41,50,52],14:[42,56,50,62]}[level]
   if(face){
@@ -249,7 +368,7 @@ function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step)
  ctx.restore()
 }
 function showGuide(move){
- route.hidden=!move||!!drag||busy
+ route.hidden=!visibleGuide()||!move||!!drag||busy
  if(route.hidden)return
  const [x,y,u,v]=move
  Object.assign(route.style,{left:x+'%',top:(y+offset(data.step))+'%',
@@ -276,24 +395,31 @@ function render(){
  const [name,,moves]=puzzles[data.level],done=data.step===moves.length
  showGuide(moves[data.step])
  if(!done){board.classList.remove('complete');burst.replaceChildren()}
- if(done&&!data.wins.includes(data.level))data.wins.push(data.level)
+ if(done)finish()
  save();titleText.textContent=name
- count.textContent=number(data.level)+' · '+tiers[Math.floor(data.level/5)].toUpperCase()+'  ·  '+(done?'COMPLETE':'FOLD '+(data.step+1)+' OF '+moves.length)
- hint.textContent=done?'You folded a '+name.toLowerCase()+'!':data.assist?'Drag the dot to the ring, or tap Fold.':'Drag the coral dot to the ring.'
- undo.disabled=!data.step;fold.hidden=done||!data.assist;next.hidden=!done
- next.textContent=data.level===puzzles.length-1?'Finish':'Next level'
+ const label=hard()?'CHALLENGE':guided()?tier(data.level).toUpperCase():'DAILY'
+ count.textContent=number(data.level)+' · '+label+' · '+(done?'COMPLETE':'FOLD '+(data.step+1)+' OF '+moves.length)
+ hint.textContent=done?(hard()&&data.scored?points()+' points · Best '+data.best[data.level]:
+  data.mode==='daily'?(data.day===dayNumber()?'Daily complete · '+streak().now+' day streak':'New daily available · Return to Levels'):'Added to My Collection'):
+  hard()?(visibleGuide()?'Hint shown for this fold':'Fold from the dot to the ring')+(data.scored?' · '+points()+' pts':''):
+  data.assist?'Drag the dot to the ring, or tap Fold.':'Drag the coral dot to the ring.'
+ undo.disabled=!data.step||done&&hard()
+ fold.hidden=done||!data.assist||hard();next.hidden=!done
+ helpFold.hidden=!hard()||done;helpFold.disabled=!data.hints||visibleGuide()
+ helpFold.textContent='Hint · '+(data.hints??2)
+ next.textContent=!guided()||data.level===puzzles.length-1?'Finish':'Next level'
  sound.textContent=data.mute?'♪ ×':'♫'
  draw()
 }
-function start(i){if(busy||drag||!unlocked(i))return;data.level=i;data.step=0;render()
- board.classList.remove('arrive')
- void board.offsetWidth
- board.classList.add('arrive')}
-play.onclick=showGallery
+play.onclick=()=>{view='library';showGallery()}
 sound.onclick=()=>{data.mute=!data.mute;render();if(data.mute)playing?.stop();else rustle()}
-next.onclick=()=>{if(data.level===puzzles.length-1)showGallery();else start(data.level+1)}
-undo.onclick=()=>{if(!busy&&!drag&&data.step){data.step--;render()}}
-reset.onclick=()=>start(data.level)
+next.onclick=()=>{if(!guided()||data.level===puzzles.length-1)showGallery();else begin(data.level+1,'library')}
+undo.onclick=()=>{if(!busy&&!drag&&data.step&&!undo.disabled){data.step--;data.reveal=-1;render()}}
+reset.onclick=()=>begin(data.mode==='daily'?dailyIndex(dayNumber()):data.level,data.mode,true)
+helpFold.onclick=()=>{
+ if(!hard()||busy||drag||!data.hints||visibleGuide()||data.finished)return
+ data.hints--;data.reveal=data.step;render()
+}
 function settle(from,end){
  busy=true;route.hidden=true;if(end)rustle()
  const begin=performance.now()
@@ -304,11 +430,11 @@ function settle(from,end){
   const progress=end?from+(1-from)*ease:from*(1-t)**3*(1+3*t)
   draw(progress,end*ease)
   if(t<1)requestAnimationFrame(frame)
-  else{busy=false;data.step+=end;render();if(end&&data.step===puzzles[data.level][2].length)celebrate()}
+  else{busy=false;data.step+=end;if(end)data.reveal=-1;render();if(end&&data.step===puzzles[data.level][2].length)celebrate()}
  }
  requestAnimationFrame(frame)
 }
-fold.onclick=()=>{if(!busy&&!drag)settle(0,1)}
+fold.onclick=()=>{if(!busy&&!drag&&!hard()&&!fold.hidden)settle(0,1)}
 paper.onpointerdown=e=>{
  let m=puzzles[data.level][2][data.step]
  if(!m||busy||drag)return
@@ -341,6 +467,7 @@ paper.onpointermove=e=>{
 paper.onpointerup=paper.onpointercancel=paper.onlostpointercapture=e=>{
  if(drag?.id!==e.pointerId)return
  if(e.type==='pointerup')paper.onpointermove(e)
+ if(hard()&&!drag.ready&&e.type==='pointerup')data.misses++
  const {t,ready}=drag
  drag=null
  settle(t,+(e.type==='pointerup'&&ready))
