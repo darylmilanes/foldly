@@ -68,7 +68,8 @@ function paint(stack=layers,angle=0,target=g,style=piece.style,cam=camera(layers
   gradient.addColorStop(0,'#ffffff35');gradient.addColorStop(1,'#22274b24')
   for(const finish of [gradient,surfaces[style.texture],prints[style.pattern]])if(finish){target.fillStyle=finish;target.fill()}
   if(moving){target.fillStyle='rgba(30,36,61,'+.26*Math.sin(angle)+')';target.fill()}
-  target.lineWidth=.23;target.strokeStyle='#ffffffa8';target.stroke()
+  target.lineWidth=.91;target.strokeStyle='#172943cb';target.stroke()
+  target.lineWidth=.38;target.strokeStyle='#fff';target.stroke()
   target.restore()
  })
 }
@@ -97,7 +98,7 @@ function sync(message){
  if(!spin||animating||!piece.moves.length){foldAngle.value=180;degrees.textContent='180°'}
  printSheet.hidden=spin&&+foldAngle.value!==180
 
- sheetCount.textContent=piece.moves.length+(piece.moves.length===1?' FOLD · ':' FOLDS · ')+layers.length+' PANELS'
+ sheetCount.textContent=piece.moves.length+(piece.moves.length===1?' FOLD · ':' FOLDS · ')+layers.length+(layers.length===1?' PANEL':' PANELS')
  pieceTitle.textContent=piece.name
  desk.classList.toggle('rotating',spin)
  turns.hidden=!spin
@@ -235,10 +236,10 @@ printSheet.onclick=()=>{
  paint(layers,0,art.getContext('2d'));openPNG(piece.name,art,themes[piece.style.theme])
 }
 document.querySelector('#desk .burger').addEventListener('click',()=>{if(animating){token++;animating=false;refresh()}})
-leave.onclick=()=>{token++;animating=false;hand=null;desk.hidden=true;showGallery()}
+leave.onclick=()=>{if(!gallery.hidden)return;token++;animating=false;hand=null;desk.hidden=true;showGallery()}
 freeMode.onclick=()=>{
- if(drag||busy)return
- storeRun();menu.close();home.hidden=gallery.hidden=game.hidden=true;desk.hidden=false;prepareAudio()
+ if(drag||busy||!desk.hidden)return
+ selectTab(true);storeRun();menu.close();home.hidden=gallery.hidden=game.hidden=true;desk.hidden=false;prepareAudio()
  if(!piece.moves.length)piece.style={...prefs}
  rebuild();refresh()
 }

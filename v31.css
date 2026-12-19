@@ -43,3 +43,13 @@ button{-webkit-tap-highlight-color:transparent}
 button:focus-visible{outline:3px solid #5365a4;outline-offset:2px}
 #menu small{text-transform:none}
 #desk.rotating #turns button{font-family:system-ui;min-height:46px}
+/* Keep one track mounted while the two workspaces switch. */
+#gallery header,#desk header{height:54px;flex:none;margin-bottom:58px}
+#gallery,#desk{animation:none}
+#tabs{position:fixed;top:calc(max(16px,env(safe-area-inset-top)) + 58px);left:50%;transform:translateX(-50%);z-index:3;width:min(calc(100% - 36px),480px);height:48px;margin:0;border-radius:24px;background:color-mix(in srgb,var(--theme,#f8f5f0) 42%,white)}
+body:not(:has(#gallery:not([hidden]),#desk:not([hidden]))) #tabs{display:none}
+#tabs button{flex:1 1 0;background:none;z-index:1;padding:0;font-size:14px;transition:color .2s}
+#tabs::before{content:"";position:absolute;inset:4px auto 4px 4px;width:calc(50% - 4px);border-radius:24px;background:#5365a4;box-shadow:0 2px 6px #384a8424;transition:transform .44s cubic-bezier(.3,1.32,.52,1)}
+#tabs.free::before{transform:translateX(100%)}
+@media(prefers-reduced-motion:reduce){#tabs::before,#tabs button{transition:none}}
+@media(max-height:660px){#desk header{height:42px;margin-bottom:56px}#gallery header{height:42px}#tabs{top:calc(max(16px,env(safe-area-inset-top)) + 44px)}}

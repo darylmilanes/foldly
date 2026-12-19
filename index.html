@@ -52,7 +52,7 @@ footer{min-height:56px}
 footer{gap:5px}footer button{padding:12px 11px;font-size:14px}#next{min-width:0}
 #tabs{display:flex;width:min(100%,510px);background:#ffffff8c;border-radius:18px;padding:4px;margin:8px 0;flex:none}
 #tabs button{flex:auto;font-size:clamp(11px,3.2vw,14px);padding:11px 3px}
-#tabs [aria-pressed=true]{background:#5365a4;color:white}
+#tabs [aria-pressed=true]{color:white}
 #dailyCard{display:flex;align-items:center;width:100%;text-align:left;background:linear-gradient(120deg,#e2e6fa,#fff1e7);padding:12px;gap:14px;margin-bottom:18px;border-radius:19px}
 #dailyCard canvas{width:24%;touch-action:pan-y;cursor:pointer}
 #dailyCard strong{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:#5365a4}
@@ -70,14 +70,15 @@ input{accent-color:#5365a4}
 </style><link rel=stylesheet href="v3.css"><link rel=stylesheet href="v31.css">
 <section id=home>
 <div class=bird><img src="icon-512.png" alt="Folded paper crane"></div>
-<b>fold<span>ly</span></b><button id=version aria-label="Version 3.1, refresh app" onclick="location.reload()">v3.1</button>
+<b>fold<span>ly</span></b><button id=version aria-label="Version 3.2, refresh app" onclick="location.reload()">v3.2</button>
 <button class=primary id=play>Enter</button>
 <div class=caption>Levels &amp; Free Fold</div>
 <button id=dailyCard><canvas id=dailyPic width=180 height=180></canvas><div><strong>Daily origami</strong><div id=dailyName></div><div id=streakLine></div></div><span aria-hidden=true>&#9654;&#65038;</span></button>
 </section>
+<nav id=tabs aria-label="Play"><button id=leave aria-pressed=true>Levels</button><button id=freeMode aria-pressed=false>Free Fold</button></nav>
 <section id=gallery hidden>
 <header><button class=burger aria-label="Open menu">☰</button><b>fold<span>ly</span></b><button class=styleBtn>Style</button></header>
-<nav id=tabs aria-label="Play"><button aria-pressed=true>Levels</button><button id=freeMode>Free Fold</button></nav>
+
 <div id=shelf><h2>Choose a figure</h2><p id=progress></p><div id=levels></div></div>
 </section>
 <dialog id=stylePanel><header><h2>Paper studio</h2><button onclick="stylePanel.close()">Done</button></header>
@@ -89,13 +90,13 @@ input{accent-color:#5365a4}
 <div class=menuTop><img src="icon-192.png" alt=""><b>fold<span>ly</span></b><button onclick="menu.close()" aria-label="Close">×</button></div>
 <button id=goHome>Home</button><button onclick="showGallery()">Levels</button><button id=goFree>Free Fold</button><button id=goStudio>Saved creations</button>
 <hr><button class=styleBtn>Paper studio</button>
-<button id=toggleSound>Sound</button><button id=testSound>Try folding sound</button><p id=soundNote role=status></p>
+<button id=toggleSound>Sound</button><button id=testSound>Try folding sound</button><p id=soundNote role=status hidden></p>
 <hr><button onclick="tips.hidden=!tips.hidden">How to play</button>
 <p hidden id=tips>Beginner · Drag the dot to the ring.<br><br>Moderate · Fold on your own. Red means try another fold.<br><br>Difficult · Finish all folds before checking the result. Use Undo to change one.<br><br>Free Fold · Choose 3D and slide one thumb to turn the paper. Tap the arrows for small turns.</p>
-<small>foldly · v3.1</small></dialog>
+<small>foldly · v3.2</small></dialog>
 <section hidden id=desk>
 <header><button class=burger aria-label="Open menu">☰</button><b>fold<span>ly</span></b><button id=archive>Studio</button></header>
-<nav class="tools deskTabs" aria-label="Play"><button id=leave>Levels</button><button aria-pressed=true>Free Fold</button></nav>
+
 <small id=sheetCount></small><h2 id=pieceTitle>Free Fold</h2>
 <div class=tools><button id=crease>Make folds</button><button id=orbit>Turn in 3D</button><button id=flat>Reset view</button></div>
 <canvas id=sheet width=1000 height=1000 aria-label="Drag paper to fold or switch to Rotate 3D"></canvas>

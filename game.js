@@ -130,9 +130,14 @@ dailyCard.onclick=()=>{
 }
 setInterval(()=>{if(!home.hidden&&+dailyCard.dataset.day!==dayNumber())refreshDaily()},30000)
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&!home.hidden)refreshDaily()})
+function selectTab(free){
+ tabs.classList.toggle('free',free)
+ freeMode.setAttribute('aria-pressed',free)
+ leave.setAttribute('aria-pressed',!free)
+}
 function showGallery(){
  if(busy||drag)return
- storeRun();menu.close();home.hidden=game.hidden=desk.hidden=true;gallery.hidden=false
+ selectTab(false);storeRun();menu.close();home.hidden=game.hidden=desk.hidden=true;gallery.hidden=false
  levels.replaceChildren()
  progress.textContent=data.wins.length===30?'All 30 complete · Pick a figure to fold again.':data.wins.length+' of 30 complete · Finish a figure to unlock the next.'
  puzzles.forEach(([name],i)=>{
@@ -264,16 +269,32 @@ function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step,
   if(tint&&(!m||moving)){ctx.fillStyle=tint;ctx.fill()}
   // Preserve narrow highlights and valleys along the folded layer edges.
   ctx.clip()
-  ctx.strokeStyle='#3a345433';ctx.lineWidth=.85;ctx.stroke()
-  ctx.strokeStyle='#ffffff99';ctx.lineWidth=.4;ctx.stroke()
+  ctx.strokeStyle=live?'#152849d9':'#3a345466';ctx.lineWidth=live?1.55:.85;ctx.stroke()
+  ctx.strokeStyle='#fff';ctx.lineWidth=live?.62:.4;ctx.stroke()
   ctx.restore()
+ }
+ // Paint the actual crease above the print, clipped to each panel.
+ // Separate paths avoid winding cancellation between overlapping layers.
+ if(live&&m&&!busy&&t===0&&!visibleGuide()){
+  const [x,y,u,v]=m,dx=u-x,dy=v-y,l=Math.hypot(dx,dy)
+  const midX=(x+u)/2,midY=(y+v)/2
+  for(const [poly,,moving] of layers){
+   if(!moving)continue
+   ctx.save();ctx.beginPath();poly.forEach(p=>ctx.lineTo(...p));ctx.closePath();ctx.clip()
+   ctx.beginPath();ctx.moveTo(midX-150*dy/l,midY+150*dx/l)
+   ctx.lineTo(midX+150*dy/l,midY-150*dx/l)
+   ctx.strokeStyle='#fff';ctx.lineWidth=2.15;ctx.stroke()
+   ctx.strokeStyle='#172943';ctx.lineWidth=1.14;ctx.stroke()
+   ctx.restore()
+  }
  }
  if(m&&!busy&&visibleGuide()){
   const [x,y,u,v]=m,dx=u-x,dy=v-y,l=Math.hypot(dx,dy)
   ctx.save();ctx.beginPath()
   if(visibleGuide())layers.forEach(([poly])=>{ctx.moveTo(...poly[0]);poly.slice(1).forEach(p=>ctx.lineTo(...p));ctx.closePath()})
   ctx.clip();ctx.beginPath();ctx.moveTo((x+u)/2-100*dy/l,(y+v)/2+100*dx/l);ctx.lineTo((x+u)/2+100*dy/l,(y+v)/2-100*dx/l)
-  ctx.strokeStyle='#29365b';ctx.lineWidth=.5;ctx.setLineDash([2,1.4]);ctx.stroke();ctx.restore()
+  ctx.setLineDash([2.6,1.5]);ctx.strokeStyle='#fff';ctx.lineWidth=1.25;ctx.stroke()
+  ctx.strokeStyle='#162544';ctx.lineWidth=.62;ctx.stroke();ctx.restore()
   if(visibleGuide()){ctx.strokeStyle='#fff';ctx.lineWidth=.6;ctx.beginPath();ctx.moveTo(x+t*dx,y+t*dy);ctx.lineTo(u,v);ctx.stroke()}
   if(drag?.ready){dot(u,v,6,'#5365a44d');dot(u,v,4.6,'white')}
   dot(u,v,3.5,'#303958');dot(u,v,2.7,'white');dot(u,v,1.9,'#5365a4')
@@ -357,18 +378,25 @@ function nearPaper(poly,[x,y],radius){
  }
  return !(positive&&negative)
 }
+// Compare every convex panel and its exposed side, regardless of fold order.
+// A small flap must count even when it covers very little of the sheet.
+function samePanel([left,side],[right,other]){
+ if(side!==other)return false
+ const inside=(poly,point)=>nearPaper(poly,point,.12)
+ return left.every(p=>inside(right,p))&&right.every(p=>inside(left,p))
+}
 function checkFinal(){
- // Compare layer coverage, allowing independent folds in a different order.
- const shape=puzzles[data.level][1]
- const match=movesFor().reduce((ls,m)=>cut(ls,m,1),[[shape,0]])
+ const moves=movesFor()
+ if(data.history.length!==moves.length)return false
+ const target=moves.reduce((ls,m)=>cut(ls,m,1),[[puzzles[data.level][1],0]])
  const actual=currentLayers()
- const countAt=(ls,p)=>ls.reduce((n,[poly])=>n+Number(nearPaper(poly,p,0)),0)
- let delta=0,total=0
- for(let x=.37;x<100;x+=1.25)for(let y=.43;y<100;y+=1.25){
-  const a=countAt(match,[x,y]),b=countAt(actual,[x,y])
-  total+=a;delta+=Math.abs(a-b)
- }
- return delta<=total*.055
+ if(actual.length!==target.length)return false
+ return actual.every(panel=>{
+  const index=target.findIndex(candidate=>samePanel(panel,candidate))
+  if(index<0)return false
+  target.splice(index,1)
+  return true
+ })
 }
 function commitMove(move){
  data.history.push(move);data.step++
@@ -434,9 +462,9 @@ paper.onpointermove=e=>{
  }
  const trial=[sx,sy,a,b]
  const startNear=Math.hypot(sx-x,sy-y)<=reach
- const aligned=along>0&&cross/distance<.39
- const sameCrease=aligned&&Math.abs(sideDistance(trial,[x,y])+len/2)<Math.min(6,len*.29)&&Math.abs(sideDistance(trial,[u,v])-len/2)<Math.min(6,len*.29)
- const match=aligned&&(sameCrease||startNear&&Math.min(tip,relative)<Math.min(reach,len*.49))
+ const aligned=along>0&&cross/distance<.20
+ const sameCrease=aligned&&Math.abs(sideDistance(trial,[x,y])+len/2)<Math.min(3.5,len*.14)&&Math.abs(sideDistance(trial,[u,v])-len/2)<Math.min(3.5,len*.14)
+ const match=aligned&&(sameCrease||startNear&&Math.min(tip,relative)<Math.min(reach,len*.24)&&Math.abs(along-len)<len*.27)
  const split=cut(stack,trial,0)
  const valid=split.some(l=>l[2])&&split.some(l=>!l[2])
  const wrongSide=sideDistance(expected,[sx,sy])>2||along< -1

@@ -2,7 +2,18 @@
 let audio,outputGain,clip,decoding
 const fallback=new Audio('./fold.wav')
 fallback.preload='auto'
+let noticeTimer
+function clearNotice(){
+ clearTimeout(noticeTimer)
+ soundNote.hidden=true
+ soundNote.textContent=''
+}
+menu.addEventListener('close',clearNotice)
 function audioNotice(){
+ if(!menu.open)return
+ clearNotice()
+ soundNote.hidden=false
+ noticeTimer=setTimeout(clearNotice,3000)
  soundNote.textContent='Check media volume and Silent Mode, then tap Try folding sound.'
 }
 function prepareAudio(){
@@ -67,11 +78,11 @@ function updateSound(){
  if(data.mute)fallback.pause()
 }
 function toggleAudio(){
- data.mute=!data.mute;updateSound();save()
+ clearNotice();data.mute=!data.mute;updateSound();save()
  if(!data.mute)rustle()
 }
 sound.onclick=toggleSound.onclick=toggleAudio
 testSound.onclick=()=>{
- data.mute=false;updateSound();save();audioNotice();rustle()
+ clearNotice();data.mute=false;updateSound();save();rustle()
 }
 for(const event of ['pointerdown','touchend','click'])document.addEventListener(event,prepareAudio,{capture:true,passive:true})
