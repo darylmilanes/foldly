@@ -99,7 +99,10 @@ function sync(message){
 
  sheetCount.textContent=piece.moves.length+(piece.moves.length===1?' FOLD · ':' FOLDS · ')+layers.length+' PANELS'
  pieceTitle.textContent=piece.name
- notice.textContent=message||(spin?'Drag sideways to turn and vertically to tilt.':solo?'Drag a single top panel across its crease.':'Drag any point on the paper to its new position.')
+ desk.classList.toggle('rotating',spin)
+ turns.hidden=!spin
+ for(const b of turns.children)b.disabled=animating||!!hand
+ notice.textContent=message||(spin?'Slide one thumb to turn. Tap an arrow for a small turn.':solo?'Drag a single top panel across its crease.':'Drag any point on the paper to its new position.')
  crease.setAttribute('aria-pressed',!spin);orbit.setAttribute('aria-pressed',spin)
  scope.textContent=solo?'Top panel':'All layers'
  for(const b of [crease,orbit,flat,reverse,scope,again,fresh,keep,printSheet,archive])b.disabled=animating||!!hand
@@ -131,7 +134,7 @@ sheet.onpointermove=e=>{
  if(!hand||hand.id!==e.pointerId)return
  const pos=coords(e),[x,y]=hand.pos
  if(spin){
-  yaw=hand.yaw+(pos[0]-x)*3*rad;tilt=clamp(hand.tilt+(y-pos[1])*2*rad,-72*rad,72*rad)
+  yaw=hand.yaw+(pos[0]-x)*2.15*rad;tilt=clamp(hand.tilt+(y-pos[1])*1.25*rad,-68*rad,68*rad)
   inspect();return
  }
  hand.move=null
@@ -152,11 +155,31 @@ sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
  if(hand?.id!==e.pointerId)return
  if(e.type==='pointerup')sheet.onpointermove(e)
  const move=hand.move;hand=null
- if(!move||e.type!=='pointerup'){inspect();sync(spin?undefined:'Drag across the sheet to make a crease.');return}
+ if(!move||e.type!=='pointerup'){if(!spin&&e.type==='pointerup')melody(false);inspect();sync(spin?undefined:'Drag across the sheet to make a crease.');return}
  layers=settled(layers,move);piece.moves.push(move);rustle();refresh()
 }
-crease.onclick=()=>{spin=false;paint();sync()}
-orbit.onclick=()=>{spin=true;if(!tilt)tilt=32*rad;paint();sync()}
+crease.onclick=()=>{spin=false;yaw=tilt=0;paint();sync()}
+orbit.onclick=()=>{
+ spin=true
+ if(!tilt)tilt=34*rad
+ if(piece.moves.length&&+foldAngle.value===180)foldAngle.value=120
+ inspect();sync()
+}
+// Some mobile browsers suppress the first click after a canvas drag.
+// These mode selectors are idempotent, so also accept an in-bounds touch release.
+for(const button of [orbit,flat,crease]){
+ button.addEventListener('pointerup',e=>{
+  if(e.pointerType!=='touch'||button.disabled)return
+  const box=button.getBoundingClientRect()
+  if(e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>=box.top&&e.clientY<=box.bottom)button.click()
+ })
+}
+for(const button of turns.children)button.onclick=()=>{
+ const [x,y]=button.dataset.turn.split(',').map(Number)
+ yaw+=x*15*rad;tilt=clamp(tilt+y*12*rad,-68*rad,68*rad)
+ inspect();sync()
+}
+document.addEventListener('paperstyle',()=>{piece.style={...prefs};inspect();persist()})
 flat.onclick=()=>{yaw=tilt=0;spin=false;paint();sync()}
 scope.onclick=()=>{solo=!solo;spin=false;paint();sync()}
 reverse.onclick=()=>{piece.moves.pop();rebuild();refresh()}
@@ -211,9 +234,11 @@ printSheet.onclick=()=>{
  const art=document.createElement('canvas');art.width=art.height=1200
  paint(layers,0,art.getContext('2d'));openPNG(piece.name,art,themes[piece.style.theme])
 }
-leave.onclick=()=>{token++;animating=false;hand=null;desk.hidden=true;view='library';showGallery()}
+document.querySelector('#desk .burger').addEventListener('click',()=>{if(animating){token++;animating=false;refresh()}})
+leave.onclick=()=>{token++;animating=false;hand=null;desk.hidden=true;showGallery()}
 freeMode.onclick=()=>{
- gallery.hidden=true;desk.hidden=false;prepareAudio()
+ if(drag||busy)return
+ storeRun();menu.close();home.hidden=gallery.hidden=game.hidden=true;desk.hidden=false;prepareAudio()
  if(!piece.moves.length)piece.style={...prefs}
  rebuild();refresh()
 }

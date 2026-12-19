@@ -1,0 +1,45 @@
+.bird{filter:drop-shadow(0 11px 9px #29386617)}
+.bird img,.menuTop img{display:block;mix-blend-mode:normal;filter:none;clip-path:polygon(5.4% 47.3%,17.5% 35.6%,26% 37.4%,36.5% 54%,40.5% 46.5%,67.5% 15.4%,63.8% 40.8%,90.7% 26.4%,67.1% 65.9%,94.5% 55.3%,62.1% 80.5%,60.2% 84.2%,47.1% 80.2%,33.7% 84.4%,28.5% 72%,19.4% 43%)}
+.bird img{width:min(57vw,29dvh,255px)}
+#home b{margin:2px 0 0;font-size:clamp(52px,8dvh,78px)}
+#version,.caption{color:#606b88;font-size:13px;font-weight:500}
+#version{padding:8px 20px 16px;margin-bottom:2dvh}
+.caption{margin:9px 0 5dvh}
+#dailyCard{max-width:324px;padding:10px 16px;gap:12px;margin:0;box-shadow:0 5px 15px #3942770b}
+#dailyCard canvas{width:min(20vw,9dvh,72px)}
+#dailyCard span{font-size:15px}
+#home,#desk{overflow:auto}
+#home>*{flex:none}
+#menu{background:linear-gradient(150deg,#e6e9fa 0 14%,#f4e0d6 14% 18%,#fffaf5 18%) no-repeat,#fffaf5;background-size:100% 290px;padding:max(22px,env(safe-area-inset-top)) 18px 30px;width:min(86vw,340px)}
+.menuTop{display:flex;align-items:center;gap:10px;margin:5px 0 30px}
+.menuTop img{width:58px;animation:none}
+.menuTop b{margin:0;font-size:33px}
+.menuTop button{width:auto;margin-left:auto;font-size:26px}
+#menu>button{font-size:16px;padding:15px 10px;color:#303958}
+#menu>button:before{content:"";display:inline-block;width:16px;height:15px;margin-right:14px;clip-path:polygon(0 20%,100% 0,60% 100%);background:linear-gradient(135deg,#7186c6 50%,#465a9a 50%)}
+#menu>button:nth-of-type(even):before{background:linear-gradient(135deg,#f5ac94 50%,#d97865 50%)}
+#menu small{display:block;margin:25px 12px}
+#menu p{font-size:14px;line-height:1.45}
+#desk .deskTabs{flex:none;margin:4px auto;display:flex;max-width:460px}
+#desk .deskTabs button{padding:10px}
+#desk #sheet{width:min(100%,460px,calc(100dvh - 390px));min-width:140px}
+#desk.rotating #sheet{width:min(100%,460px,calc(100dvh - 424px));cursor:move;background:radial-gradient(ellipse,#5365a410,transparent 70%);border-radius:35px}
+#desk #sheetCount{margin:4px 0}
+#desk #pieceTitle{font-size:21px}
+#desk .tools{margin:3px auto}
+#desk #notice{margin:3px auto;min-height:33px}
+#desk.rotating #turns button{font-size:21px;background:#e2e7fa;touch-action:manipulation}
+#desk.rotating #scope,#desk.rotating #reverse,#desk.rotating #again{display:none}
+#desk.rotating #editRow{display:none}
+#game footer button{font-size:14px}
+#hint.bad{color:#aa293e;font-weight:650}
+#hint.good{color:#146646;font-weight:650}
+#game header button,#desk header button,#gallery header button{min-width:56px}
+#game #goal{width:52px;position:absolute;right:0;top:3px;cursor:default}
+#game .figureName{width:min(100%,450px);position:relative;padding:0 53px;display:flex;justify-content:center;align-items:center;min-height:56px}
+#game h2{font-size:24px}
+@media(max-height:640px){#home{justify-content:safe center}#game #board{width:min(92%,47dvh)}#desk header{height:39px}#desk #notice{font-size:12px}#desk .tools button{padding:8px}}
+button{-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:3px solid #5365a4;outline-offset:2px}
+#menu small{text-transform:none}
+#desk.rotating #turns button{font-family:system-ui;min-height:46px}
