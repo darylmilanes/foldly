@@ -42,6 +42,7 @@ function rebuild(){
  layers=piece.moves.reduce(settled,squareSheet())
 }
 function camera(stack){
+ if(puzzle)stack=squareSheet()
  const points=stack.flatMap(l=>l[0])
  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
  const x=(Math.max(...xs)+Math.min(...xs))/2,y=(Math.max(...ys)+Math.min(...ys))/2
@@ -68,8 +69,107 @@ function paint(stack=layers,angle=0,target=g,style=piece.style,cam=camera(layers
   target.lineWidth=.38;target.strokeStyle='#fff';target.stroke()
   target.restore()
  })
+ if(puzzle&&target===g)drawTarget(cam)
 }
+// Each move reflects an outside point across a target edge.
+const tl=d=>[14,14,14+d,14+d],tr=d=>[86,14,86-d,14+d]
+const bl=d=>[14,86,14+d,86-d],br=d=>[86,86,86-d,86-d]
+const challenges=[
+ ['Triangle',tl(72)],
+ ['Rectangle',[50,14,50,50],[50,86,50,50]],
+ ['House',tl(36),tr(36)],
+ ['Boat',bl(30),br(30),[50,14,50,50]],
+ ['Hexagon',tl(34),br(34)],
+ ['Diamond',tl(36),tr(36),bl(36),br(36)],
+ ['Shield',bl(36),br(36),tl(13),tr(13)],
+ ['Gem',tl(24),tr(24),bl(36),br(36)],
+ ['Crystal',tl(20),tr(20),bl(20),br(20)],
+ ['Ticket',tl(12),tr(28),bl(28),br(12)],
+ ['Crown tile',tl(28),tr(28),bl(15),br(15),[50,86,50,70]],
+ ['Medallion',tl(29),tr(29),bl(29),br(29),[50,14,50,32],[50,86,50,68]]
+].map(([name,...moves])=>{
+ const target=moves.reduce((base,m)=>cut(base,m,0).filter(l=>!l[2]),squareSheet())[0][0]
+ return {name,target,moves:moves.map(m=>[...m,-1])}
+})
+let puzzle=null,draft=null
+const shapeKey='foldly-shapes'
+const wins=new Set(JSON.parse(localStorage.getItem(shapeKey)||'[]'))
+const finished=()=>puzzle&&layers.every(([p])=>p.every(pt=>contains(puzzle.target,pt)))
+function startShape(item){
+ if(!puzzle)draft={piece,solo}
+ puzzle=item;piece={...newPiece(),name:item.name};solo=false
+ shapePicker.close();rebuild();refresh()
+}
+function exitShape(){
+ if(!puzzle)return
+ puzzle=null;piece=draft.piece;solo=draft.solo;draft=null
+ rebuild();refresh()
+}
+shapes.onclick=()=>puzzle?exitShape():chooseShape.click()
+chooseShape.onclick=()=>{
+ shapeGrid.replaceChildren()
+ challenges.forEach((item,i)=>{
+  const b=document.createElement('button')
+  b.innerHTML='<svg viewBox="8 8 84 84" aria-hidden="true"><polygon fill="'+(wins.has(i)?'#368674':'#6579b6')+'" points="'+item.target.join(' ')+'"/></svg>'+item.name+'<span>'+(wins.has(i)?'✓ Done':item.moves.length+(item.moves.length===1?' fold':' folds'))+'</span>'
+  b.onclick=()=>startShape(item);shapeGrid.append(b)
+ })
+ shapePicker.showModal()
+}
+backFold.onclick=()=>reverse.click()
+retryShape.onclick=()=>startShape(puzzle)
+nextShape.onclick=()=>startShape(challenges[challenges.indexOf(puzzle)+1])
+function ink(color,dash=[]){
+ g.setLineDash([]);g.lineWidth=1.25;g.strokeStyle='#fff';g.stroke()
+ g.setLineDash(dash);g.lineWidth=.72;g.strokeStyle=color;g.stroke()
+}
+function drawTarget(cam){
+ g.save();g.beginPath()
+ puzzle.target.forEach(pt=>g.lineTo(...cam.project(pt)));g.closePath()
+ g.fillStyle=finished()?'#1cbe8055':'#ffe49555';g.fill()
+ if(!finished())ink('#20274c',[2,1.35])
+ else ink('#007354')
+ g.restore()
+}
+// Match the release to the reflection of the actual fingertip, in any order.
+function snapEdge([a,b],to){
+ let best=10,choice=null
+ for(const m of puzzle.moves){
+  const [x,y,u,v]=m,dx=u-x,dy=v-y
+  const t=1-2*((a-x)*dx+(b-y)*dy)/(dx*dx+dy*dy)
+  if(t<=0)continue
+  const error=Math.hypot(a+t*dx-to[0],b+t*dy-to[1])
+  if(error<best&&error<Math.hypot(dx,dy)*t*.74){best=error;choice=m}
+ }
+ return choice
+}
+function align(pos){
+ const [x,y]=hand.pos
+ const axis=Math.abs(pos[0]-x)>Math.abs(pos[1]-y)?0:1
+ const other=1-axis
+ if(Math.abs(pos[other]-hand.pos[other])>Math.min(3,Math.abs(pos[axis]-hand.pos[axis])*.12))return ''
+ pos[other]=hand.pos[other]
+ const middle=100-hand.pos[axis]
+ const centered=Math.abs(pos[axis]-middle)<4&&Math.abs(middle-hand.pos[axis])>2
+ if(centered)pos[axis]=middle
+ return (axis?'Horizontal':'Vertical')+(centered?' · Middle':'')
+}
+
 function sync(message){
+ shapes.disabled=animating||!!hand
+ shapes.textContent=puzzle?'Free Fold':'Shape challenge'
+ editRow.hidden=saveRow.hidden=!!puzzle
+ shapeRow.hidden=!puzzle
+ archive.disabled=!!puzzle||animating||!!hand
+ if(puzzle){
+  const done=finished(),i=challenges.indexOf(puzzle)
+  pieceTitle.textContent=puzzle.name
+  sheetCount.textContent='SHAPE '+(i+1)+' / '+challenges.length+' · '+piece.moves.length+' / '+puzzle.moves.length+(puzzle.moves.length===1?' FOLD':' FOLDS')
+  notice.textContent=done?'Perfect match!':message||'Fold a corner or edge across a dashed line.'
+  nextShape.hidden=!done||i===challenges.length-1
+  for(const b of shapeRow.children)b.disabled=!!hand
+  backFold.disabled=reverse.disabled=!!hand||!piece.moves.length
+  return
+ }
  sheetCount.textContent=piece.moves.length+(piece.moves.length===1?' FOLD · ':' FOLDS · ')+layers.length+(layers.length===1?' PANEL':' PANELS')
  pieceTitle.textContent=piece.name
  notice.textContent=message||(solo?'Drag one panel to fold it.':'Drag any point on the paper to fold it.')
@@ -78,11 +178,13 @@ function sync(message){
  if(!piece.moves.length)for(const b of [reverse,again,keep,printSheet])b.disabled=true
 }
 function persist(){
+ if(puzzle)return
  try{localStorage.setItem(draftKey,JSON.stringify(piece))}
  catch{notice.textContent='Storage full. Export a PNG before leaving.'}
 }
 function refresh(message){paint();sync(message);persist()}
 function load(item){
+ exitShape()
  piece=JSON.parse(JSON.stringify(item));solo=false
  rebuild();refresh()
 }
@@ -91,7 +193,7 @@ function coords(e){
  return [(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height]
 }
 sheet.onpointerdown=e=>{
- if(hand||animating)return
+ if(hand||animating||finished())return
  const pos=coords(e),cam=camera(layers),start=cam.inverse(pos)
  let index=layers.length-1
  while(index>=0&&!contains(layers[index][0],start))index--
@@ -104,24 +206,34 @@ sheet.onpointermove=e=>{
  const pos=coords(e),[x,y]=hand.pos
  hand.move=null
  if(Math.hypot(pos[0]-x,pos[1]-y)<2){paint();return}
+ const label=puzzle?'':align(pos)
  const to=hand.cam.inverse(pos)
- const move=[...hand.start,...to,hand.index]
+ const move=puzzle?snapEdge(hand.start,to):[...hand.start,...to,hand.index]
+ if(!move){paint();notice.textContent='Drag the outside paper into the shape.';return}
  const result=settled(layers,move)
  if(!result||result.some(([p])=>area(p)<1e-9)||result.length>512){
   paint();notice.textContent=result?.length>512?'Too many panels. Undo or fold one panel.':'Keep the crease inside the paper.';return
  }
  hand.move=move
  paint(result,Math.PI,g,piece.style,hand.cam)
+ if(puzzle){notice.textContent='Release to fold.';return}
+ notice.textContent=label||'Release to fold.'
  const dx=pos[0]-x,dy=pos[1]-y
  g.save();g.translate(x+dx/2,y+dy/2);g.rotate(Math.atan2(dy,dx))
- g.strokeStyle='#27385b';g.lineWidth=.43;g.setLineDash([1,1]);g.beginPath();g.moveTo(0,-50);g.lineTo(0,50);g.stroke();g.restore()
+ g.beginPath();g.moveTo(0,-75);g.lineTo(0,75)
+ ink(label.includes('Middle')?'#be7100':label?'#007950':'#27385b',label?[]:[1,1]);g.restore()
 }
 sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
  if(hand?.id!==e.pointerId)return
  if(e.type==='pointerup')sheet.onpointermove(e)
  const move=hand.move;hand=null
- if(!move||e.type!=='pointerup'){if(e.type==='pointerup')melody(false);paint();sync('Drag across the sheet to make a crease.');return}
+ if(!move||e.type!=='pointerup'){if(e.type==='pointerup')melody(false);paint();sync(puzzle?'Try folding across a dashed line.':'Drag across the sheet to make a crease.');return}
  layers=settled(layers,move);piece.moves.push(move);rustle();refresh()
+ if(finished()){
+  melody(true);wins.add(challenges.indexOf(puzzle))
+  try{localStorage.setItem(shapeKey,JSON.stringify([...wins]))}
+  catch{notice.textContent='Perfect match! Storage is full.'}
+ }
 }
 document.addEventListener('paperstyle',()=>{piece.style={...prefs};paint();persist()})
 scope.onclick=()=>{solo=!solo;paint();sync()}
@@ -138,12 +250,13 @@ function ask(title,note,action){
 resetGame.onclick=async()=>{
  wipeOptions.hidden=false
  wipeStudio.checked=false
- const accepted=await ask('Reset the entire game?','All level progress, daily streaks, settings and your Free Fold draft will be erased on this device. This cannot be undone.','Reset game')
+ const accepted=await ask('Reset the entire game?','Level and shape progress, daily streaks, settings and your Free Fold draft will be erased on this device. This cannot be undone.','Reset game')
  wipeOptions.hidden=true
  if(!accepted)return
  try{
   localStorage.removeItem(key)
   localStorage.removeItem(draftKey)
+  localStorage.removeItem(shapeKey)
   if(wipeStudio.checked)localStorage.removeItem(libraryKey)
   location.reload()
  }catch{resetStatus.textContent='Unable to clear saved data. Check your browser settings.'}
@@ -189,7 +302,7 @@ function list(){
   pic.width=pic.height=160
   const stack=item.moves.reduce(settled,squareSheet())
   paint(stack,0,pic.getContext('2d'),item.style,camera(stack))
-  open.textContent=item.name+' · '+item.moves.length+' folds'
+  open.textContent=item.name+' · '+item.moves.length+(item.moves.length===1?' fold':' folds')
   open.onclick=async()=>{
    if(piece.moves.length&&!await ask('Open this creation?','This will replace your current draft.','Open'))return
    load(item);vault.close()
@@ -207,6 +320,7 @@ printSheet.onclick=()=>{
  const art=document.createElement('canvas');art.width=art.height=1200
  paint(layers,0,art.getContext('2d'));openPNG(piece.name,art,themes[piece.style.theme])
 }
+goStudio.addEventListener('click',()=>{if(puzzle){exitShape();archive.click()}})
 document.querySelector('#desk .burger').addEventListener('click',()=>{if(animating){token++;animating=false;refresh()}})
 leave.onclick=()=>{if(!gallery.hidden)return;token++;animating=false;hand=null;desk.hidden=true;showGallery()}
 freeMode.onclick=()=>{

@@ -86,3 +86,15 @@ button{appearance:none;line-height:1.25;text-align:center;min-height:44px}
 #desk #sheet{width:min(98%,460px,max(145px,calc(100dvh - 346px)))}
 #savedList article button:first-of-type{text-align:left;min-width:0}
 #savedList article button:last-child{flex:none;margin-right:0}
+#sheetHead{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;margin:3px auto}
+#sheetHead h2{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#shapes,#nextShape{background:#5365a4;color:white}
+#shapes{font-size:13px;padding:10px 13px;flex:none}
+#shapeGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#shapeGrid button{font-size:13px;border-radius:16px;padding:9px 2px;background:#ffffffb8}
+#shapeGrid svg{display:block;width:min(15vw,11dvh,65px);margin:0 auto 4px}
+#shapeGrid span{display:block;font-size:11px;color:#30675f}
+#sheet{touch-action:none}
+#desk #sheet{width:min(98%,460px,max(145px,calc(100dvh - 364px)))}
+#desk:has(#shapeRow:not([hidden])) #sheet{width:min(98%,460px,max(145px,calc(100dvh - 318px)))}
+#shapeGrid button{text-align:center}
