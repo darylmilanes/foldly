@@ -30,10 +30,36 @@ footer{min-height:56px}
 @keyframes enter{from{opacity:0;transform:translateY(9px)}}
 @keyframes slide{from{transform:translateX(-100%)}}
 @keyframes lift{35%{transform:translateY(-6px) scale(1.045)}70%{transform:scale(.99)}}
+#gallery{justify-content:start;padding-bottom:0}
+#gallery header{flex:none}
+#shelf{width:min(100%,510px);overflow:auto;padding:12px 3px 36px;scrollbar-width:none;text-align:left}
+#progress{font-size:13px;color:#536285;margin:6px 0 20px}
+#levels{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+#levels h3,#choices h3{grid-column:1/-1;margin:12px 0 2px;font-size:14px}
+#levels h3:first-child{margin-top:0}
+#levels button{background:#ffffffab;padding:8px 3px 12px;font-size:clamp(11px,3.25vw,14px);border-radius:17px;box-shadow:0 2px 6px #25325a09}
+#levels button:disabled{opacity:.75;filter:grayscale(.88)}
+#levels canvas{width:82%;margin:auto;touch-action:pan-y;cursor:inherit}
+#levels em{display:block;font:600 10px system-ui;color:#54668d}
+#levels .current{box-shadow:inset 0 0 0 2px #6375af}
+.styleBtn,#stylePanel header button{font-size:14px;color:#5365a4}
+#stylePanel{width:min(100%,460px);max-width:100%;height:auto;max-height:92dvh;margin:auto auto 0;border-radius:24px 24px 0 0;padding:16px 20px max(28px,env(safe-area-inset-bottom));background:inherit;background-color:var(--theme,#f8f5f0)}
+#stylePanel header button{width:auto}
+#sample{width:min(40vw,21dvh);margin:auto}
+#choices button{display:inline-flex;align-items:center;width:auto;background:#ffffffa8;padding:10px 12px;font-size:13px;margin:5px 4px 0 0;gap:6px}
+#choices button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #5365a4}
+#choices i{width:16px;height:16px;border-radius:50%;box-shadow:0 0 0 1px #35477725}
+footer{gap:5px}footer button{padding:12px 11px;font-size:14px}#next{min-width:0}
 </style>
 <section id=home><img src="icon-512.png" alt="Indigo and coral paper crane"><b>fold<span>ly</span></b><button class=primary id=play>Play</button></section>
+<section id=gallery hidden>
+<header><button id=back aria-label="Home">‹</button><b>fold<span>ly</span></b><button class=styleBtn>Style</button></header>
+<div id=shelf><h2>Choose a figure</h2><p id=progress></p><div id=levels></div></div>
+</section>
+<dialog id=stylePanel><header><h2>Paper studio</h2><button onclick="stylePanel.close()">Done</button></header>
+<canvas id=sample width=420 height=420></canvas><div id=choices></div></dialog>
 <section id=game hidden><header><button aria-label="Menu" onclick="menu.showModal()">☰</button><b>fold<span>ly</span></b><button id=sound aria-label="Toggle sound">♫</button></header>
 <small id=count></small><h2 id=titleText></h2><div id=board><canvas width=1200 height=1200 id=paper aria-label="Drag the coral dot to the ring"></canvas><div id=route hidden aria-hidden=true><i></i></div><div id=burst aria-hidden=true></div></div><p id=hint aria-live=polite></p>
-<footer><button id=undo>Undo</button><button id=fold>Fold</button><button id=reset>Restart</button><button class=primary id=next hidden></button></footer></section>
-<dialog id=menu><b>fold<span>ly</span></b><button onclick="menu.close();game.hidden=true;home.hidden=false">Home</button><hr><div id=levels></div><hr><label style="display:block;padding:14px"><input type="checkbox" id=assist> Show Fold button</label><button onclick="location.reload()">Refresh</button><button onclick="tips.hidden=!tips.hidden">Install app</button><p hidden id=tips>On iPhone, open Safari’s Share menu and choose Add to Home Screen. On Android, choose Install app or Add to Home screen in Chrome’s menu.</p><button onclick="menu.close()">Close</button><p>foldly v1.2</p></dialog>
+<footer><button onclick="showGallery()">Levels</button><button id=undo>Undo</button><button id=fold>Fold</button><button id=reset>Restart</button><button class=primary id=next hidden></button></footer></section>
+<dialog id=menu><b>fold<span>ly</span></b><button onclick="menu.close();game.hidden=true;home.hidden=false">Home</button><hr><button onclick="showGallery()">Level gallery</button><button class=styleBtn>Paper studio</button><hr><label style="display:block;padding:14px"><input type="checkbox" id=assist> Show Fold button</label><button onclick="location.reload()">Refresh</button><button onclick="tips.hidden=!tips.hidden">Install app</button><p hidden id=tips>On iPhone, open Safari’s Share menu and choose Add to Home Screen. On Android, choose Install app or Add to Home screen in Chrome’s menu.</p><button onclick="menu.close()">Close</button><p>foldly v1.5</p></dialog>
 <script src="game.js"></script></html>

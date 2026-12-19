@@ -4,6 +4,26 @@ const puzzles=[
 ['Dog Face',diamond,[[50,6,50,94],[6,50,23,76],[94,50,77,76],[50,94,50,76]],'#b96755','#f3b18a'],
 ['Paper Boat',[[10,10],[90,10],[90,90],[10,90]],
  [[10,10,50,50],[90,10,50,50],[10,90,50,50],[90,90,50,50],[50,90,50,50]],'#526ba7','#f3a185']]
+const square=[[10,10],[90,10],[90,90],[10,90]]
+const roof=[[10,10,50,50],[90,10,50,50]]
+const ears=[[50,6,50,94],[50,94,50,56],[6,50,32,32],[94,50,68,32]]
+const narrow=[[30,8],[70,8],[70,92],[30,92]]
+const point=[[30,8,50,28],[70,8,50,28]]
+const gem=[[50,6,50,42],[6,50,28,50],[94,50,72,50]]
+puzzles.push(
+ ['Envelope',diamond,[[6,50,50,50],[94,50,50,50],[50,94,50,50],[50,6,50,50]],'#8195c2','#f4c29e'],
+ ['Little House',square,[...roof,[10,70,30,70],[90,70,70,70],[50,90,50,72]],'#e48b73','#f5c891'],
+ ['Tulip',diamond,[[50,94,50,6],[6,50,26,13],[94,50,74,13],[50,6,50,15]],'#df6481','#ffb1a4'],
+ ['Cat Face',diamond,[...ears,[50,75,50,65]],'#ca8051','#ffd396'],
+ ['Pencil',narrow,[...point,[30,60,50,60],[70,60,50,60],[50,92,50,76]],'#465886','#f1be56'],
+ ['Crown',square,[[50,90,50,10],[10,10,50,50],[90,10,50,50],[10,50,22,27],[90,50,78,27],[50,50,50,35]],'#ecac41','#ffe18c'],
+ ['Penguin',diamond,[[50,6,50,36],[6,50,45,50],[94,50,55,50],[50,94,50,60],[50,21,50,42]],'#eee4d2','#455575'],
+ ['Heart',diamond,[[50,6,50,50],[50,94,50,28],[6,50,39,17],[94,50,61,17],[39,17,39,29],[28,28,36,36],[72,28,64,36]],'#ee8090','#bd415f'],
+ ['Owl',square,[[10,50,46,50],[90,50,54,50],[28,90,48,70],[72,90,52,70],[50,90,50,70],[50,10,50,50],[50,30,50,44]],'#bd815c','#f2bc85'],
+ ['Sapphire',diamond,[...gem,[28,28,40,40],[72,28,60,40],[50,24,50,49],[50,94,50,80]],'#4569ae','#86c9df'],
+ ['Rocket',narrow,[...point,[30,92,50,72],[70,92,50,72],[30,50,50,50],[70,50,50,50],[50,92,50,62],[50,8,50,16]],'#7185b6','#e5866f'],
+ ['Bear Cub',diamond,[...ears,[32,32,32,49],[50,75,50,66],[50,70.5,50,65]],'#a76b51','#eec399']
+)
 const ctx=paper.getContext('2d'), key='foldly-v1'
 ctx.scale(12,12)
 let data=JSON.parse(localStorage.getItem(key)||'{"level":0,"step":0,"wins":[],"mute":false}')
@@ -24,6 +44,97 @@ for(let i=0;i<4200;i++){
 }
 const texture=ctx.createPattern(grain,'repeat')
 texture.setTransform(new DOMMatrix().scale(.105))
+const tiers=['Beginner','Intermediate','Advanced']
+const palettes=[null,['#465793','#93b7ea'],['#b94660','#ffaea0'],['#28786e','#99d5ad'],['#ab6928','#ffda82'],['#785598','#d9afe5']]
+const themes=['#f8f5f0','#e5effb','#e3f1e7','#fae6e5']
+const prefs=data.style??={color:0,pattern:0,texture:0,theme:0}
+const unlocked=i=>i===0||data.wins.includes(i)||data.wins.includes(i-1)||data.level===i
+const number=i=>String(i+1).padStart(2,'0')
+function tile(kind){
+ const c=document.createElement('canvas'),g=c.getContext('2d')
+ c.width=c.height=48
+ g.strokeStyle=g.fillStyle='#ffffff69';g.lineWidth=3
+ if(kind===1){g.beginPath();g.arc(24,24,5,0,7);g.fill()}
+ if(kind===2){g.moveTo(0,48);g.lineTo(48,0);g.stroke()}
+ if(kind===3){for(let x of [0,48]){g.beginPath();g.arc(x,24,24,Math.PI,2*Math.PI);g.stroke()}}
+ if(kind===4){g.fillStyle='#462b4215';for(let j=0;j<48;j+=6){g.fillRect(j,0,2,48);g.fillRect(0,j,48,2)}}
+ const result=ctx.createPattern(c,'repeat')
+ result.setTransform(new DOMMatrix().scale(.105))
+ return result
+}
+const prints=[null,tile(1),tile(2),tile(3)],surfaces=[texture,null,tile(4)]
+function preview(canvas,i){
+ const brush=canvas.getContext('2d')
+ brush.setTransform(canvas.width/100,0,0,canvas.height/100,0,0)
+ draw(0,0,brush,i,puzzles[i][2].length)
+}
+function showGallery(){
+ menu.close();home.hidden=game.hidden=true;gallery.hidden=false
+ levels.replaceChildren()
+ progress.textContent=data.wins.length===15?'All 15 complete · Pick a figure to fold again.':data.wins.length+' of 15 complete · Finish a figure to unlock the next.'
+ puzzles.forEach(([name],i)=>{
+  if(i%5===0){
+   const heading=document.createElement('h3')
+   heading.textContent=tiers[i/5]
+   levels.append(heading)
+  }
+  const button=document.createElement('button'),pic=document.createElement('canvas'),state=document.createElement('em')
+  const current=i===data.level&&data.step<puzzles[i][2].length
+  button.disabled=!unlocked(i)
+  if(current)button.className='current'
+  state.textContent=number(i)+' · '+(button.disabled?'Locked':current&&data.step?'Resume':data.wins.includes(i)?'Done ✓':'Play')
+  pic.width=pic.height=240
+  preview(pic,i)
+  button.append(state,pic,name)
+  button.onclick=()=>{
+   if(!unlocked(i)||busy||drag)return
+   prepareAudio();gallery.hidden=true;game.hidden=false
+   if(i===data.level&&data.step<puzzles[i][2].length)render()
+   else start(i)
+  }
+  levels.append(button)
+ })
+}
+function setTheme(){
+ const color=themes[prefs.theme]
+ document.body.style.backgroundColor=color
+ document.body.style.setProperty('--theme',color)
+ document.querySelector('meta[name=theme-color]').content=color
+}
+setTheme()
+for(const [key,label,options] of [
+ ['color','Paper color',['Original','Sky','Rose','Jade','Honey','Lilac']],
+ ['pattern','Pattern',['Plain','Dots','Stripes','Waves']],
+ ['texture','Texture',['Grain','Smooth','Linen']],
+ ['theme','Background',['Ivory','Mist','Sage','Blush']]
+]){
+ const h=document.createElement('h3');h.textContent=label;choices.append(h)
+ options.forEach((name,index)=>{
+  const button=document.createElement('button')
+  button.textContent=name
+  const pair=key==='color'?palettes[index]:null
+  if(pair||key==='theme'){
+   const chip=document.createElement('i')
+   chip.style.background=pair?'linear-gradient(135deg,'+pair[0]+' 50%,'+pair[1]+' 50%)':themes[index]
+   button.prepend(chip)
+  }
+  button.setAttribute('aria-pressed',prefs[key]===index)
+  button.dataset.key=key
+  button.onclick=()=>{
+   prefs[key]=index
+   choices.querySelectorAll('[data-key='+key+']').forEach(b=>b.setAttribute('aria-pressed',b===button))
+   setTheme();save();preview(sample,data.level)
+   if(!game.hidden)draw()
+   else levels.querySelectorAll('canvas').forEach(preview)
+  }
+  choices.append(button)
+ })
+}
+document.querySelectorAll('.styleBtn').forEach(b=>b.onclick=()=>{
+ if(busy||drag)return
+ menu.close();preview(sample,data.level);stylePanel.showModal()
+})
+back.onclick=()=>{gallery.hidden=true;home.hidden=false}
 function save(){localStorage.setItem(key,JSON.stringify(data))}
 // XTYL33, paper4.wav (CC0), https://freesound.org/people/XTYL33/sounds/68223/
 // Mono conversion of the high-quality preview, gain +16 dB.
@@ -71,17 +182,24 @@ function cut(layers,[x,y,u,v],t){
  }
  return base.concat(t>.5?flaps.reverse():flaps)
 }
-function dot(x,y,r,color){
+function dot(x,y,r,color,ctx=paper.getContext("2d")){
  ctx.beginPath();ctx.arc(x,y,r,0,7);ctx.fillStyle=color;ctx.fill()
 }
-function offset(step){return [19,-18,10][data.level]*Math.min(1,Math.max(0,step-(data.level===2?4:0)))}
-function draw(t=0,pan=0){
- const [name,shape,moves,...colors]=puzzles[data.level],s=data.step,m=moves[s]
+function offset(step,level=data.level){return ([19,-18,10,0,0,18,-8,0,18][level]||0)*Math.min(1,Math.max(0,step-(level===2?4:0)))}
+function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step){
+ const [name,shape,moves,...colors]=puzzles[level],m=moves[s]
  ctx.clearRect(0,0,100,100)
  let layers=[[shape,0]]
  for(let i=0;i<s;i++)layers=cut(layers,moves[i],1)
  if(m)layers=cut(layers,m,t)
- const shift=offset(s+pan)
+ const shift=offset(s+pan,level)
+ if(ctx.canvas!==paper){
+  const points=layers.flatMap(l=>l[0])
+  const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+  const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys)
+  const zoom=Math.min(1.65,81/Math.max(right-left,bottom-top))
+  ctx.translate(50,50);ctx.scale(zoom,zoom);ctx.translate(-(left+right)/2,-(top+bottom)/2-shift)
+ }
  const lift=2*Math.sqrt(t*(1-t))
  ctx.save();ctx.translate(0,shift)
  for(let [poly,side,moving] of layers){
@@ -90,12 +208,14 @@ function draw(t=0,pan=0){
   ctx.shadowColor='rgba(26,31,58,'+(.17+.22*height)+')'
   ctx.shadowBlur=9+42*height
   ctx.shadowOffsetX=height*18;ctx.shadowOffsetY=5+height*38
-  ctx.fillStyle=colors[side];ctx.fill();ctx.shadowColor='transparent'
+  ctx.fillStyle=(palettes[prefs.color]||colors)[side];ctx.fill();ctx.shadowColor='transparent'
   const g=ctx.createLinearGradient(18,10,72,86)
   g.addColorStop(0,'#ffffff38')
   g.addColorStop(1,'#21255220')
   ctx.fillStyle=g;ctx.fill()
-  ctx.fillStyle=texture;ctx.fill()
+  for(const finish of [surfaces[prefs.texture],prints[prefs.pattern]]){
+   if(finish){ctx.fillStyle=finish;ctx.fill()}
+  }
   if(height){ctx.fillStyle='rgba(30,31,66,'+(.24*height)+')';ctx.fill()}
   // Preserve narrow highlights and valleys along the folded layer edges.
   ctx.clip()
@@ -114,7 +234,18 @@ function draw(t=0,pan=0){
   dot(u,v,3.5,'#303958');dot(u,v,2.7,'white');dot(u,v,1.9,'#5365a4')
   dot(x+t*dx,y+t*dy,3.4,'white');dot(x+t*dx,y+t*dy,2.6,'#ed795f')
  }
- if(!m&&data.level===1){for(let x of [41,59]){dot(x,63,1.65,'#333043');dot(x-.4,62.5,.45,'white')}dot(50,76,2.4,'#333043')}
+ if(!m){
+  if(level===13){dot(50,36,7,'#f7eee1',ctx);dot(50,36,5,'#3a4c80',ctx)}
+  const face={1:[41,63,50,76],6:[42,57,50,64],9:[43,37,50,44],11:[39,41,50,52],14:[42,56,50,62]}[level]
+  if(face){
+   const [left,y,nx,ny]=face
+   for(const x of [left,100-left]){
+    if(level===11||level===9)dot(x,y,level===11?8:4,'#fff5de',ctx)
+    dot(x,y,level===11?4:1.9,'#333043',ctx);dot(x-.5,y-.5,.6,'white',ctx)
+   }
+   dot(nx,ny,2.4,level===9||level===11?'#ed9844':'#333043',ctx)
+  }
+ }
  ctx.restore()
 }
 function showGuide(move){
@@ -147,21 +278,20 @@ function render(){
  if(!done){board.classList.remove('complete');burst.replaceChildren()}
  if(done&&!data.wins.includes(data.level))data.wins.push(data.level)
  save();titleText.textContent=name
- count.textContent='LEVEL 0'+(data.level+1)+'  ·  '+(done?'COMPLETE':'FOLD '+(data.step+1)+' OF '+moves.length)
+ count.textContent=number(data.level)+' · '+tiers[Math.floor(data.level/5)].toUpperCase()+'  ·  '+(done?'COMPLETE':'FOLD '+(data.step+1)+' OF '+moves.length)
  hint.textContent=done?'You folded a '+name.toLowerCase()+'!':data.assist?'Drag the dot to the ring, or tap Fold.':'Drag the coral dot to the ring.'
  undo.disabled=!data.step;fold.hidden=done||!data.assist;next.hidden=!done
- next.textContent=data.level===2?'Finish':'Next level'
+ next.textContent=data.level===puzzles.length-1?'Finish':'Next level'
  sound.textContent=data.mute?'♪ ×':'♫'
- levels.replaceChildren(...puzzles.map(([n],i)=>{let b=document.createElement('button');b.textContent='0'+(i+1)+'   '+n+(data.wins.includes(i)?'   ✓':'');b.onclick=()=>{menu.close();start(i)};return b}))
  draw()
 }
-function start(i){if(busy||drag)return;data.level=i;data.step=0;render()
+function start(i){if(busy||drag||!unlocked(i))return;data.level=i;data.step=0;render()
  board.classList.remove('arrive')
  void board.offsetWidth
  board.classList.add('arrive')}
-play.onclick=()=>{prepareAudio();home.hidden=true;game.hidden=false;render()}
+play.onclick=showGallery
 sound.onclick=()=>{data.mute=!data.mute;render();if(data.mute)playing?.stop();else rustle()}
-next.onclick=()=>{if(data.level===2){game.hidden=true;home.hidden=false;start(0)}else start(data.level+1)}
+next.onclick=()=>{if(data.level===puzzles.length-1)showGallery();else start(data.level+1)}
 undo.onclick=()=>{if(!busy&&!drag&&data.step){data.step--;render()}}
 reset.onclick=()=>start(data.level)
 function settle(from,end){
