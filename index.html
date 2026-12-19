@@ -41,7 +41,6 @@ footer{min-height:56px}
 #levels button:disabled{opacity:.75;filter:grayscale(.88)}
 #levels canvas{width:82%;margin:auto;touch-action:pan-y;cursor:inherit}
 #levels em{display:block;font:600 10px system-ui;color:#54668d}
-#levels .current{box-shadow:inset 0 0 0 2px #6375af}
 .styleBtn,#stylePanel header button{font-size:14px;color:#5365a4}
 #stylePanel{width:min(100%,460px);max-width:100%;height:auto;max-height:92dvh;margin:auto auto 0;border-radius:24px 24px 0 0;padding:16px 20px max(28px,env(safe-area-inset-bottom));background:inherit;background-color:var(--theme,#f8f5f0)}
 #stylePanel header button{width:auto}
@@ -70,7 +69,7 @@ input{accent-color:#5365a4}
 </style><link rel=stylesheet href="v3.css"><link rel=stylesheet href="v31.css">
 <section id=home>
 <div class=bird><img src="icon-512.png" alt="Folded paper crane"></div>
-<b>fold<span>ly</span></b><button id=version aria-label="Version 3.2.1, refresh app" onclick="location.reload()">v3.2.1</button>
+<b>fold<span>ly</span></b><button id=version aria-label="Version 3.3, refresh app" onclick="location.reload()">v3.3</button>
 <button class=primary id=play>Enter</button>
 <div class=caption>Levels &amp; Free Fold</div>
 <button id=dailyCard><canvas id=dailyPic width=180 height=180></canvas><div><strong>Daily origami</strong><div id=dailyName></div><div id=streakLine></div></div><span aria-hidden=true>&#9654;&#65038;</span></button>
@@ -87,26 +86,24 @@ input{accent-color:#5365a4}
 <small id=count></small><div class=figureName><h2 id=titleText></h2><canvas id=goal width=180 height=180 aria-label="Finished figure"></canvas></div><div id=board><canvas width=1200 height=1200 id=paper aria-label="Drag the coral dot to the ring"></canvas><div id=route hidden aria-hidden=true><i></i></div><div id=burst aria-hidden=true></div></div><p id=hint aria-live=polite></p>
 <footer><button onclick="showGallery()">Levels</button><button id=undo>Undo</button><button hidden id=printFigure>PNG</button><button id=reset>Restart</button><button class=primary id=submitFold hidden>Submit</button><button class=primary id=next hidden></button></footer></section>
 <dialog id=menu aria-label="Foldly menu">
-<div class=menuTop tabindex="-1" autofocus><img src="icon-192.png" alt=""><b>fold<span>ly</span></b><button onclick="menu.close()" aria-label="Close">×</button></div>
+<div class=menuTop><img src="icon-192.png" alt=""><b>fold<span>ly</span></b><button onclick="menu.close()" aria-label="Close">×</button></div>
 <button id=goHome>Home</button><button onclick="showGallery()">Levels</button><button id=goFree>Free Fold</button><button id=goStudio>Saved creations</button>
 <hr><button class=styleBtn>Paper studio</button>
 <button id=toggleSound>Sound</button><button id=testSound>Try folding sound</button><p id=soundNote role=status hidden></p>
 <hr><button onclick="tips.hidden=!tips.hidden">How to play</button>
-<p hidden id=tips>Beginner · Drag the dot to the ring.<br><br>Moderate · Fold on your own. Red means try another fold.<br><br>Difficult · Finish all folds before checking the result. Use Undo to change one.<br><br>Legendary · Find the order of the creases, then tap Submit. You can undo and retry.<br><br>Free Fold · Choose 3D and slide one thumb to turn the paper. Tap the arrows for small turns.</p>
-<small>foldly · v3.2.1</small></dialog>
+<p hidden id=tips>Beginner · Drag the dot to the ring.<br><br>Moderate · Fold on your own. Red means try another fold.<br><br>Difficult · Finish all folds before checking the result. Use Undo to change one.<br><br>Legendary · Find the order of the creases, then tap Submit. You can undo and retry.<br><br>Free Fold · Drag anywhere on your sheet. Choose All layers or Top panel to change how the paper folds.</p>
+<hr><button id=resetGame>Reset game</button><p id=resetStatus role=status></p><small>foldly · v3.3</small></dialog>
 <section hidden id=desk>
 <header><button class=burger aria-label="Open menu">☰</button><b>fold<span>ly</span></b><button id=archive>Studio</button></header>
 
 <small id=sheetCount></small><h2 id=pieceTitle>Free Fold</h2>
-<div class=tools><button id=crease>Make folds</button><button id=orbit>Turn in 3D</button><button id=flat>Reset view</button></div>
-<canvas id=sheet width=1000 height=1000 aria-label="Drag paper to fold or switch to Rotate 3D"></canvas>
-<label hidden id=angleControl>Last fold <input id=foldAngle type=range min=0 max=180 value=180><output id=degrees>180°</output></label><p id=notice role=status></p>
-<div id=turns class=tools hidden><button data-turn="-1,0" aria-label="Turn left">←</button><button data-turn="0,1" aria-label="Tilt up">↑</button><button data-turn="0,-1" aria-label="Tilt down">↓</button><button data-turn="1,0" aria-label="Turn right">→</button></div>
+<canvas id=sheet width=1000 height=1000 aria-label="Drag to fold the paper"></canvas>
+<p id=notice role=status></p>
 <div class=tools id=editRow><button id=reverse>Undo</button><button id=scope>All layers</button><button id=again>Replay</button></div>
 <div class=tools><button id=fresh>New</button><button id=keep>Save</button><button id=printSheet>Export PNG</button></div>
 </section>
 <dialog id=decision class=panel aria-labelledby=decisionTitle><form method=dialog>
-<h2 id=decisionTitle></h2><p id=decisionNote></p><div class=tools><button value=cancel autofocus>Cancel</button><button id=decisionYes value=yes></button></div>
+<h2 id=decisionTitle></h2><p id=decisionNote></p><label id=wipeOptions hidden><input type=checkbox id=wipeStudio>Also delete saved Free Fold creations</label><div class=tools><button value=cancel>Cancel</button><button id=decisionYes value=yes></button></div>
 </form></dialog>
 <dialog class=panel id=vault><header><h2>Origami Studio</h2><button onclick="vault.close()">Done</button></header>
 <p>Saved on this device. Open a sequence to edit or replay it.</p><div id=savedList></div></dialog>

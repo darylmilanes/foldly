@@ -23,14 +23,10 @@
 #desk .deskTabs{flex:none;margin:4px auto;display:flex;max-width:460px}
 #desk .deskTabs button{padding:10px}
 #desk #sheet{width:min(100%,460px,calc(100dvh - 390px));min-width:140px}
-#desk.rotating #sheet{width:min(100%,460px,calc(100dvh - 424px));cursor:move;background:radial-gradient(ellipse,#5365a410,transparent 70%);border-radius:35px}
 #desk #sheetCount{margin:4px 0}
 #desk #pieceTitle{font-size:21px}
 #desk .tools{margin:3px auto}
 #desk #notice{margin:3px auto;min-height:33px}
-#desk.rotating #turns button{font-size:21px;background:#e2e7fa;touch-action:manipulation}
-#desk.rotating #scope,#desk.rotating #reverse,#desk.rotating #again{display:none}
-#desk.rotating #editRow{display:none}
 #game footer button{font-size:14px}
 #hint.bad{color:#aa293e;font-weight:650}
 #hint.good{color:#146646;font-weight:650}
@@ -40,9 +36,7 @@
 #game h2{font-size:24px}
 @media(max-height:640px){#home{justify-content:safe center}#game #board{width:min(92%,47dvh)}#desk header{height:39px}#desk #notice{font-size:12px}#desk .tools button{padding:8px}}
 button{-webkit-tap-highlight-color:transparent}
-button:focus-visible{outline:3px solid #5365a4;outline-offset:2px}
 #menu small{text-transform:none}
-#desk.rotating #turns button{font-family:system-ui;min-height:46px}
 /* Keep one track mounted while the two workspaces switch. */
 #gallery header,#desk header{height:54px;flex:none;margin-bottom:58px}
 #gallery,#desk{animation:none}
@@ -53,7 +47,6 @@ body:not(:has(#gallery:not([hidden]),#desk:not([hidden]))) #tabs{display:none}
 #tabs.free::before{transform:translateX(100%)}
 @media(prefers-reduced-motion:reduce){#tabs::before,#tabs button{transition:none}}
 @media(max-height:660px){#desk header{height:42px;margin-bottom:56px}#gallery header{height:42px}#tabs{top:calc(max(16px,env(safe-area-inset-top)) + 44px)}}
-.menuTop:focus{outline:none}
 #decisionYes{color:#fff;background:#5365a4}
 #decisionYes[data-remove=true]{background:#a33c50}
 #levels button.legendary{grid-column:1/-1;display:grid;grid-template-columns:86px 1fr;align-items:center;text-align:left;background:linear-gradient(105deg,#fff1da,#f7f3fe);font-size:17px}
@@ -61,3 +54,35 @@ body:not(:has(#gallery:not([hidden]),#desk:not([hidden]))) #tabs{display:none}
 #levels .legendary em{align-self:end;margin-bottom:4px}
 #game #submitFold{min-width:0;padding:12px 13px}
 @media(max-width:360px){#game footer button{font-size:12px;padding:10px 8px}}
+
+/* Compact controls share the same baseline and minimum target size. */
+:focus,:focus-visible{outline:none!important}
+button,input{-webkit-tap-highlight-color:transparent}
+button{appearance:none;line-height:1.25;text-align:center;min-height:44px}
+.tools button,.panel .tools button,.panel header button,#stylePanel header button,footer button,header button,#choices button,.menuTop button,#savedList button:last-child{
+ display:inline-flex;align-items:center;justify-content:center;text-align:center;min-width:0;line-height:1.2;white-space:normal;overflow-wrap:break-word}
+.tools button,.panel .tools button{flex:1 1 0;width:auto;padding:10px 8px}
+.panel header,#stylePanel header{gap:10px;align-items:center;width:100%}
+.panel header h2,#stylePanel header h2{flex:1;min-width:0;line-height:1.2;margin:0;text-align:left}
+.panel header button,#stylePanel header button{background:#5365a411;color:#42548f;min-width:64px;padding:10px 14px;flex:none}
+.panel{height:fit-content;max-height:90dvh;overflow:auto}
+#outputBox{padding:18px;max-width:94vw}
+#poster{width:min(100%,max(130px,calc(76dvh - 182px)));height:auto;margin:0 auto;display:block}
+#outputBox input{margin:6px 0 12px}
+#outputBox .tools{margin:0;gap:10px}
+#outputBox .tools button{font-size:clamp(12px,3.5vw,15px);min-height:46px}
+#game footer{display:flex;width:min(100%,460px);gap:5px;flex-wrap:nowrap}
+#game footer button,#game footer button.primary{flex:1 1 auto;padding:11px 5px;min-width:0;font-size:clamp(11px,3.4vw,14px);white-space:nowrap}
+#menu>button{display:flex;align-items:center;text-align:left;gap:12px}
+#menu>button:before{margin:0;flex:none}
+#menu #resetGame{color:#a33c50}
+#wipeOptions{display:flex;align-items:center;gap:10px;line-height:1.35;font-size:14px;min-height:48px;margin:10px 0}
+#wipeOptions input{width:20px;height:20px;flex:none;padding:0;margin:0}
+#levels{grid-template-columns:repeat(3,minmax(0,1fr))}
+#levels button{min-width:0;display:grid;grid-template-rows:auto auto 2.5em;align-items:center;justify-items:center;padding:9px 4px 6px}
+#levels button span{display:block;color:inherit;text-align:center;overflow-wrap:anywhere}
+#levels button.legendary{grid-template-rows:1fr 1fr;justify-items:start;column-gap:12px}
+#levels button.legendary span{text-align:left;align-self:start}
+#desk #sheet{width:min(98%,460px,max(145px,calc(100dvh - 346px)))}
+#savedList article button:first-of-type{text-align:left;min-width:0}
+#savedList article button:last-child{flex:none;margin-right:0}

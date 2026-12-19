@@ -23,8 +23,4 @@
 #menu{overflow:auto}
 #exhibit button{padding:10px}
 @media(max-height:640px){#game small{margin-top:6px}#game{justify-content:flex-start;overflow:auto}#game>*{flex:none}}
-#angleControl{display:flex;align-items:center;gap:10px;font-size:13px;width:min(100%,360px);min-height:36px}
-#foldAngle{flex:1;min-width:0}
-#degrees{width:37px}
-#desk:has(#angleControl:not([hidden])) #sheet{width:min(100%,460px,calc(100dvh - 402px))}
 #pieceTitle{max-width:100%;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}

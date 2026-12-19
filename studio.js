@@ -5,8 +5,8 @@ const newPiece=()=>({name:'Free Fold',style:{...prefs},moves:[]})
 const libraryKey='foldly-studio',draftKey='foldly-draft'
 const library=JSON.parse(localStorage.getItem(libraryKey)||'[]')
 let piece=JSON.parse(localStorage.getItem(draftKey)||'null')||newPiece()
-let layers=squareSheet(),spin=false,solo=false,hand=null,animating=false,token=0
-const rad=Math.PI/180
+let layers=squareSheet(),solo=false,hand=null,animating=false,token=0
+
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x))
 const g=sheet.getContext('2d')
 function area(p){
@@ -41,48 +41,21 @@ function settled(base,move){
 function rebuild(){
  layers=piece.moves.reduce(settled,squareSheet())
 }
-// Apply each drag about screen axes, even after the paper has flipped.
-const identity=()=>[[1,0,0],[0,1,0],[0,0,1]]
-let basis=identity()
-function turn(base,dx,dy){
- const theta=Math.hypot(dx,dy)
- if(theta<1e-9)return base
- const u=-dy/theta,v=dx/theta,c=Math.cos(theta),s=Math.sin(theta),k=1-c
- const rot=[[c+k*u*u,k*u*v,v*s],[k*u*v,c+k*v*v,-u*s],[-v*s,u*s,c]]
- return rot.map(row=>[0,1,2].map(j=>row.reduce((sum,n,i)=>sum+n*base[i][j],0)))
-}
-function camera(stack,rotated=spin){
- const pts=stack.flatMap(l=>l[0]),axis=rotated?basis:identity()
- const center=[0,1,2].map(i=>{
-  const values=pts.map(p=>p[i]||0)
-  return (Math.max(...values)+Math.min(...values))/2
- })
- const radius=Math.max(1,...pts.map(([x,y,z=0])=>rotated?
-  Math.hypot(x-center[0],y-center[1],z-center[2]):Math.max(Math.abs(x-center[0]),Math.abs(y-center[1]))))
- const zoom=Math.min(3,45/radius)
- function project([x,y,z=0]){
-  const [u,v,d]=axis.map(([a,b,c])=>a*(x-center[0])+b*(y-center[1])+c*(z-center[2]))
-  return [50+zoom*u,50+zoom*v,d]
- }
- return {project,inverse:([u,v])=>[center[0]+(u-50)/zoom,center[1]+(v-50)/zoom]}
+function camera(stack){
+ const points=stack.flatMap(l=>l[0])
+ const xs=points.map(p=>p[0]),ys=points.map(p=>p[1])
+ const x=(Math.max(...xs)+Math.min(...xs))/2,y=(Math.max(...ys)+Math.min(...ys))/2
+ const zoom=Math.min(3,90/Math.max(1,Math.max(...xs)-Math.min(...xs),Math.max(...ys)-Math.min(...ys)))
+ return {project:([a,b])=>[50+(a-x)*zoom,50+(b-y)*zoom],
+  inverse:([u,v])=>[x+(u-50)/zoom,y+(v-50)/zoom]}
 }
 function paint(stack=layers,angle=0,target=g,style=piece.style,cam=camera(layers)){
  const size=target.canvas.width/100
  target.setTransform(size,0,0,size,0,0)
  target.clearRect(0,0,100,100)
  const colors=palettes[style.color]||['#768bc6','#ed9981']
- const panels=stack.map(([poly,side,moving],i)=>{
-  const z=Math.min(i,30)*.055
-  const path=poly.map(([x,y,h=0])=>cam.project([x,y,h+z]))
-  const depth=path.reduce((sum,p)=>sum+p[2],0)/path.length
-  const winding=path.reduce((sum,[x,y],j)=>{
-   const [u,v]=path[(j+1)%path.length]
-   return sum+x*v-y*u
-  },0)
-  return {path,depth,side:spin&&target.canvas!==sheet?side:winding<0?1:0,moving}
- })
- panels.sort((a,b)=>a.depth-b.depth)
- panels.forEach(({path,side,moving})=>{
+ stack.forEach(([poly,side,moving])=>{
+  const path=poly.map(cam.project)
   target.save();target.beginPath()
   path.forEach(([x,y])=>target.lineTo(x,y));target.closePath()
   target.shadowColor='#1a234247';target.shadowOffsetY=size*(moving?2.4:1);target.shadowBlur=size*(moving?3:1.1)
@@ -96,39 +69,21 @@ function paint(stack=layers,angle=0,target=g,style=piece.style,cam=camera(layers
   target.restore()
  })
 }
-function inspect(){
- const degreesValue=+foldAngle.value
- degrees.textContent=degreesValue+'°'
- if(!spin||!piece.moves.length||degreesValue===180){paint();return}
- const stack=piece.moves.slice(0,-1).reduce(settled,squareSheet())
- const angle=degreesValue*rad
- const frame=hinge(stack,piece.moves.at(-1),angle)
- paint(frame,angle,g,piece.style,camera(frame))
-}
-foldAngle.oninput=()=>{inspect();sync()}
 function sync(message){
- angleControl.hidden=!spin||!piece.moves.length||animating
- if(!spin||animating||!piece.moves.length){foldAngle.value=180;degrees.textContent='180°'}
- printSheet.hidden=spin&&+foldAngle.value!==180
-
  sheetCount.textContent=piece.moves.length+(piece.moves.length===1?' FOLD · ':' FOLDS · ')+layers.length+(layers.length===1?' PANEL':' PANELS')
  pieceTitle.textContent=piece.name
- desk.classList.toggle('rotating',spin)
- turns.hidden=!spin
- for(const b of turns.children)b.disabled=animating||!!hand
- notice.textContent=message||(spin?'Swipe up, down or sideways to flip. Keep swiping to see the back.':solo?'Drag a single top panel across its crease.':'Drag any point on the paper to its new position.')
- crease.setAttribute('aria-pressed',!spin);orbit.setAttribute('aria-pressed',spin)
+ notice.textContent=message||(solo?'Drag one panel to fold it.':'Drag any point on the paper to fold it.')
  scope.textContent=solo?'Top panel':'All layers'
- for(const b of [crease,orbit,flat,reverse,scope,again,fresh,keep,printSheet,archive])b.disabled=animating||!!hand
+ for(const b of [reverse,scope,again,fresh,keep,printSheet,archive])b.disabled=animating||!!hand
  if(!piece.moves.length)for(const b of [reverse,again,keep,printSheet])b.disabled=true
 }
 function persist(){
  try{localStorage.setItem(draftKey,JSON.stringify(piece))}
  catch{notice.textContent='Storage full. Export a PNG before leaving.'}
 }
-function refresh(message){foldAngle.value=180;inspect();sync(message);persist()}
+function refresh(message){paint();sync(message);persist()}
 function load(item){
- piece=JSON.parse(JSON.stringify(item));basis=identity();spin=solo=false
+ piece=JSON.parse(JSON.stringify(item));solo=false
  rebuild();refresh()
 }
 function coords(e){
@@ -140,17 +95,13 @@ sheet.onpointerdown=e=>{
  const pos=coords(e),cam=camera(layers),start=cam.inverse(pos)
  let index=layers.length-1
  while(index>=0&&!contains(layers[index][0],start))index--
- if(!spin&&index<0){sync('Start your drag on the paper.');return}
+ if(index<0){sync('Start your drag on the paper.');return}
  sheet.setPointerCapture(e.pointerId)
- hand={id:e.pointerId,pos,start,cam,index:solo?index:-1,basis};sync()
+ hand={id:e.pointerId,pos,start,cam,index:solo?index:-1};sync()
 }
 sheet.onpointermove=e=>{
  if(!hand||hand.id!==e.pointerId)return
  const pos=coords(e),[x,y]=hand.pos
- if(spin){
-  basis=turn(hand.basis,(pos[0]-x)*2.4*rad,(pos[1]-y)*2.4*rad)
-  inspect();return
- }
  hand.move=null
  if(Math.hypot(pos[0]-x,pos[1]-y)<2){paint();return}
  const to=hand.cam.inverse(pos)
@@ -169,42 +120,33 @@ sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
  if(hand?.id!==e.pointerId)return
  if(e.type==='pointerup')sheet.onpointermove(e)
  const move=hand.move;hand=null
- if(!move||e.type!=='pointerup'){if(!spin&&e.type==='pointerup')melody(false);inspect();sync(spin?undefined:'Drag across the sheet to make a crease.');return}
+ if(!move||e.type!=='pointerup'){if(e.type==='pointerup')melody(false);paint();sync('Drag across the sheet to make a crease.');return}
  layers=settled(layers,move);piece.moves.push(move);rustle();refresh()
 }
-crease.onclick=()=>{spin=false;basis=identity();paint();sync()}
-orbit.onclick=()=>{
- spin=true
-
- if(piece.moves.length&&+foldAngle.value===180)foldAngle.value=120
- inspect();sync()
-}
-// Some mobile browsers suppress the first click after a canvas drag.
-// These mode selectors are idempotent, so also accept an in-bounds touch release.
-for(const button of [orbit,flat,crease]){
- button.addEventListener('pointerup',e=>{
-  if(e.pointerType!=='touch'||button.disabled)return
-  const box=button.getBoundingClientRect()
-  if(e.clientX>=box.left&&e.clientX<=box.right&&e.clientY>=box.top&&e.clientY<=box.bottom)button.click()
- })
-}
-for(const button of turns.children)button.onclick=()=>{
- const [x,y]=button.dataset.turn.split(',').map(Number)
- basis=turn(basis,x*15*rad,-y*15*rad)
- inspect();sync()
-}
-document.addEventListener('paperstyle',()=>{piece.style={...prefs};inspect();persist()})
-flat.onclick=()=>{basis=identity();spin=false;paint();sync()}
-scope.onclick=()=>{solo=!solo;spin=false;paint();sync()}
+document.addEventListener('paperstyle',()=>{piece.style={...prefs};paint();persist()})
+scope.onclick=()=>{solo=!solo;paint();sync()}
 reverse.onclick=()=>{piece.moves.pop();rebuild();refresh()}
 function ask(title,note,action){
  decisionTitle.textContent=title;decisionNote.textContent=note
- decisionYes.textContent=action;decisionYes.dataset.remove=action==='Delete'
+ decisionYes.textContent=action;decisionYes.dataset.remove=action==='Delete'||action==='Reset game'
  decision.returnValue=''
  return new Promise(resolve=>{
   decision.addEventListener('close',()=>resolve(decision.returnValue==='yes'),{once:true})
   decision.showModal()
  })
+}
+resetGame.onclick=async()=>{
+ wipeOptions.hidden=false
+ wipeStudio.checked=false
+ const accepted=await ask('Reset the entire game?','All level progress, daily streaks, settings and your Free Fold draft will be erased on this device. This cannot be undone.','Reset game')
+ wipeOptions.hidden=true
+ if(!accepted)return
+ try{
+  localStorage.removeItem(key)
+  localStorage.removeItem(draftKey)
+  if(wipeStudio.checked)localStorage.removeItem(libraryKey)
+  location.reload()
+ }catch{resetStatus.textContent='Unable to clear saved data. Check your browser settings.'}
 }
 fresh.onclick=async()=>{
  if(!piece.moves.length||await ask('Start a new sheet?','Your unsaved folds will be lost.','Start new'))load(newPiece())
@@ -231,7 +173,7 @@ again.onclick=()=>{
  }
  step()
 }
-keep.onclick=()=>{pieceName.value=piece.name==='Free Fold'?'':piece.name;saveBox.showModal();pieceName.focus()}
+keep.onclick=()=>{pieceName.value=piece.name==='Free Fold'?'':piece.name;saveBox.showModal()}
 confirmSave.onclick=()=>{
  const copy=JSON.parse(JSON.stringify(piece))
  copy.name=pieceName.value.trim()||'Creation '+(library.length+1)
@@ -246,7 +188,7 @@ function list(){
   const row=document.createElement('article'),pic=document.createElement('canvas'),open=document.createElement('button'),remove=document.createElement('button')
   pic.width=pic.height=160
   const stack=item.moves.reduce(settled,squareSheet())
-  paint(stack,0,pic.getContext('2d'),item.style,camera(stack,false))
+  paint(stack,0,pic.getContext('2d'),item.style,camera(stack))
   open.textContent=item.name+' · '+item.moves.length+' folds'
   open.onclick=async()=>{
    if(piece.moves.length&&!await ask('Open this creation?','This will replace your current draft.','Open'))return

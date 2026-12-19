@@ -32,7 +32,8 @@ puzzles.push(
  ['Royal Crest',square,[[10,90,50,50],[90,90,50,50],[10,10,36,36],[90,10,64,36],
   [10,42,36,42],[90,42,64,42],[50,10,50,50],[50,90,50,68],[50,30,50,50]],'#785694','#efad87']
 )
-const order=[...Array.from({length:15},(_,i)=>i),30,...Array.from({length:15},(_,i)=>i+15),31]
+addSeries(puzzles,square,diamond)
+const order=[...Array.from({length:15},(_,i)=>i),30,...Array.from({length:15},(_,i)=>i+15),31,...Array.from({length:32},(_,i)=>32+i)]
 const ctx=paper.getContext('2d'), key='foldly-v1'
 ctx.scale(12,12)
 let data=JSON.parse(localStorage.getItem(key)||'{"level":0,"step":0,"wins":[],"mute":false}')
@@ -60,12 +61,17 @@ function dayNumber(date=new Date()){
  return Math.floor(Date.UTC(date.getFullYear(),date.getMonth(),date.getDate())/86400000)
 }
 const dailyIndex=day=>((day*7)%30+30)%30
-const legendary=(i=data.level)=>i===30||i===31
-const tier=i=>legendary(i)?'Legendary':tiers[Math.floor(i%15/5)]
+const legendary=(i=data.level)=>order.indexOf(i)%16===15
+const tier=i=>legendary(i)?'Legendary':tiers[Math.floor(order.indexOf(i)%16/5)]
 const guided=()=>data.mode==='library'
 const visibleGuide=()=>tier(data.level)==='Beginner'
 const difficult=()=>legendary()||tier(data.level)==='Difficult'
-const unlocked=i=>i===0||data.wins.includes(i)||data.wins.includes(i===30?14:i===31?29:i-1)||data.legacy===i
+// Preserve earlier wins but never allow a gap in campaign progression.
+function frontier(){
+ const missing=order.findIndex(id=>!data.wins.includes(id))
+ return missing<0?order.length:missing
+}
+const unlocked=i=>order.includes(i)&&order.indexOf(i)<=frontier()
 const number=i=>String(order.indexOf(i)+1).padStart(2,'0')
 data.sessions??={};data.days??=[];data.album??={}
 if(!data.mode){data.mode='library';data.legacy=data.level}
@@ -148,12 +154,12 @@ function showGallery(){
  if(busy||drag)return
  selectTab(false);storeRun();menu.close();home.hidden=game.hidden=desk.hidden=true;gallery.hidden=false
  levels.replaceChildren()
- progress.textContent=data.wins.length===32?'All 32 complete · Pick a figure to fold again.':data.wins.length+' of 32 complete · Finish a figure to unlock the next.'
- order.forEach(i=>{
+ progress.textContent=frontier()===order.length?'All 64 complete · Pick a figure to fold again.':frontier()+' of '+order.length+' complete · Finish each figure to unlock the next.'
+ order.forEach((i,index)=>{
   const [name]=puzzles[i]
-  if(i%5===0||legendary(i)){
+  if(index%16%5===0){
    const heading=document.createElement('h3')
-   heading.textContent=(i<15||i===30?'Series 1':'Series 2')+' · '+tier(i)
+   heading.textContent=('Series '+(1+Math.floor(index/16)))+' · '+tier(i)
    levels.append(heading)
   }
   const button=document.createElement('button'),pic=document.createElement('canvas'),state=document.createElement('em')
@@ -164,7 +170,7 @@ function showGallery(){
   if(legendary(i))button.classList.add('legendary')
   state.textContent=number(i)+' · '+(button.disabled?'Locked':current&&run.step?'Resume':data.wins.includes(i)?'Done ✓':'Play')
   pic.width=pic.height=216;preview(pic,i)
-  button.append(state,pic,name)
+  const label=document.createElement('span');label.textContent=name;button.append(state,pic,label)
   button.onclick=()=>begin(i,'library')
   levels.append(button)
  })
@@ -329,6 +335,7 @@ function draw(t=0,pan=0,ctx=paper.getContext("2d"),level=data.level,s=data.step,
  }
  if(!m&&(!live||!failed())){
   markings(level,ctx,dot)
+  extraDetails(level,ctx,dot)
   if(level===13){dot(50,36,7,'#f7eee1',ctx);dot(50,36,5,'#3a4c80',ctx)}
   const face={1:[41,63,50,76],6:[42,57,50,64],9:[43,37,50,44],11:[39,41,50,52],14:[42,56,50,62]}[level]
   if(face){
