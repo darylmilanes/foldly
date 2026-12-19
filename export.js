@@ -1,10 +1,14 @@
+const android=/android/i.test(navigator.userAgentData?.platform)||/android/i.test(navigator.userAgent)
 let artwork,exportName
 function openPNG(title,image,background){
  artwork={title,image,background}
  exportName='foldly-'+title.replace(/[^a-z0-9_-]+/gi,'-')+'.png'
  signature.value=data.artist||''
  previewPhoto.hidden=true;poster.hidden=false
- photoTip.textContent=canSend?'Choose Save Image in the share sheet to save to Photos.':'Press and hold the image to save it.'
+ if(android){
+  getPNG.textContent=canSend?'Share to Gallery':'View image'
+  photoTip.textContent=canSend?'Choose Photos or Gallery if available, or download the PNG to your device.':'Download the PNG or open the image to save it.'
+ }else photoTip.textContent=canSend?'Choose Save Image in the share sheet to save to Photos.':'Press and hold the image to save it.'
  compose();outputBox.showModal()
 }
 function compose(){
@@ -25,7 +29,7 @@ signature.oninput=()=>{compose();if(!previewPhoto.hidden)showPhoto()}
 function showPhoto(){
  previewPhoto.src=poster.toDataURL('image/png')
  poster.hidden=true;previewPhoto.hidden=false
- photoTip.textContent='Press and hold the picture, then choose Save to Photos or Save Image.'
+ photoTip.textContent=android?'Touch and hold the picture, or tap Download PNG.':'Press and hold the picture, then choose Save to Photos or Save Image.'
 }
 async function sendImage(){
  data.artist=signature.value.trim();save()
@@ -39,12 +43,13 @@ async function sendImage(){
  }catch(e){if(e.name!=='AbortError')showPhoto()}
 }
 getPNG.onclick=sendImage
-sharePNG.hidden=canSend||navigator.maxTouchPoints>0
+sharePNG.hidden=!android&&(canSend||navigator.maxTouchPoints>0)
 sharePNG.textContent='Download PNG'
 sharePNG.onclick=()=>{
  data.artist=signature.value.trim();save()
  const link=document.createElement('a')
  link.download=exportName;link.href=poster.toDataURL('image/png');link.click()
+ if(android)photoTip.textContent='Find the PNG in Files → Downloads. If needed, move it to Pictures for Gallery.' 
 }
 function exportFigure(i){
  const art=document.createElement('canvas');art.width=art.height=1200

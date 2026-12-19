@@ -59,7 +59,7 @@ function paint(stack=layers,angle=0,target=g,style=piece.style,cam=camera(layers
   const path=poly.map(cam.project)
   target.save();target.beginPath()
   path.forEach(([x,y])=>target.lineTo(x,y));target.closePath()
-  target.shadowColor='#1a234247';target.shadowOffsetY=size*(moving?2.4:1);target.shadowBlur=size*(moving?3:1.1)
+  target.shadowColor='#1a234247';target.shadowOffsetY=size*(moving?2.4:1);target.shadowBlur=puzzle&&(hand||angle)?0:size*(moving?3:1.1)
   target.fillStyle=colors[side];target.fill();target.shadowColor='transparent'
   const gradient=target.createLinearGradient(16,10,66,94)
   gradient.addColorStop(0,'#ffffff35');gradient.addColorStop(1,'#22274b24')
@@ -161,17 +161,46 @@ function drawTarget(cam){
  else ink('#007354')
  g.restore()
 }
-// Match the release to the reflection of the actual fingertip, in any order.
-function snapEdge([a,b],to){
- let best=puzzle.hard?5:10,choice=null
+// Project travel onto the crease normal. The grabbed point follows the
+// fingertip through the entire hinge arc, including when dragging back.
+function trackEdge(to){
+ const [a,b]=hand.start,dx=to[0]-a,dy=to[1]-b,length=Math.hypot(dx,dy)
+ let best=.69,choice=null
  for(const m of puzzle.moves){
-  const [x,y,u,v]=m,dx=u-x,dy=v-y
-  const t=1-2*((a-x)*dx+(b-y)*dy)/(dx*dx+dy*dy)
-  if(t<=0)continue
-  const error=Math.hypot(a+t*dx-to[0],b+t*dy-to[1])
-  if(error<best&&error<Math.hypot(dx,dy)*t*.74){best=error;choice=m}
+  const [x,y,u,v]=m,len=Math.hypot(u-x,v-y),nx=(u-x)/len,ny=(v-y)/len
+  const span=len-2*((a-x)*nx+(b-y)*ny)
+  if(span<.6)continue
+  const along=nx*dx+ny*dy,alignment=along/length
+  const score=alignment+(m===hand.edge?.move ? .035 : 0)
+  if(score<=best)continue
+  const progress=clamp(along/span,0,1)
+  best=score
+  choice={move:m,angle:Math.acos(1-2*progress),ready:progress>=(puzzle.hard ? .68:.56)&&alignment>.8}
  }
  return choice
+}
+let liveFrame=0,finishFrame=0
+function renderDrag(){
+ liveFrame=0
+ if(!hand?.edge){paint();return}
+ const {move,angle}=hand.edge
+ const stack=hinge(layers,move,angle)
+ if(stack)paint(stack,angle,g,piece.style,hand.cam)
+}
+function finishDrag(base,edge,accepted,cam){
+ cancelAnimationFrame(finishFrame)
+ if(!edge||matchMedia('(prefers-reduced-motion:reduce)').matches)return
+ const end=accepted?Math.PI:0,delta=end-edge.angle
+ if(Math.abs(delta)<.04)return
+ const start=performance.now()
+ function frame(now){
+  const t=clamp((now-start)/160,0,1)
+  if(t===1){paint();return}
+  const angle=end-delta*(1-t)**3
+  paint(hinge(base,edge.move,angle),angle,g,piece.style,cam)
+  finishFrame=requestAnimationFrame(frame)
+ }
+ frame(start)
 }
 function align(pos){
  const [x,y]=hand.pos
@@ -226,6 +255,7 @@ function persist(){
  catch{notice.textContent='Storage full. Export a PNG before leaving.'}
 }
 function refresh(message){
+ cancelAnimationFrame(finishFrame)
  if(!finished()){shapeStage.classList.remove('complete');shapeBurst.replaceChildren()}
  paint();sync(message);persist()
 }
@@ -235,40 +265,55 @@ function load(item){
  rebuild();refresh()
 }
 function coords(e){
- const rect=sheet.getBoundingClientRect()
+ const rect=hand?.rect||sheet.getBoundingClientRect()
  return [(e.clientX-rect.left)*100/rect.width,(e.clientY-rect.top)*100/rect.height]
 }
 sheet.onpointerdown=e=>{
  if(hand||animating||finished())return
- const pos=coords(e),cam=camera(layers),start=cam.inverse(pos)
+ cancelAnimationFrame(finishFrame)
+ const pos=coords(e),cam=camera(layers)
+ let start=cam.inverse(pos)
+ // Give fingertips just outside a thin edge a small hit margin.
+ if(puzzle&&!layers.some(([p])=>contains(p,start))){
+  let best=4,nearest=start
+  for(const [poly] of layers)poly.forEach(([x,y],i)=>{
+   const [u,v]=poly[(i+1)%poly.length],dx=u-x,dy=v-y
+   const t=clamp(((start[0]-x)*dx+(start[1]-y)*dy)/(dx*dx+dy*dy||1),0,1)
+   const q=[x+t*dx,y+t*dy],dist=Math.hypot(start[0]-q[0],start[1]-q[1])
+   if(dist<best){best=dist;nearest=q}
+  })
+  start=nearest
+ }
  let index=layers.length-1
  while(index>=0&&!contains(layers[index][0],start))index--
  if(index<0){sync('Start your drag on the paper.');return}
  sheet.setPointerCapture(e.pointerId)
- hand={id:e.pointerId,pos,start,cam,index:solo?index:-1};sync()
+ hand={id:e.pointerId,pos,start,origin:cam.inverse(pos),cam,index:solo?index:-1,rect:sheet.getBoundingClientRect()};sync()
 }
 sheet.onpointermove=e=>{
  if(!hand||hand.id!==e.pointerId)return
  const pos=coords(e),[x,y]=hand.pos
  hand.move=null
- if(Math.hypot(pos[0]-x,pos[1]-y)<1.2){paint();return}
- const label=puzzle?'':align(pos)
+ const travel=Math.hypot(pos[0]-x,pos[1]-y)
+ if(puzzle){
+  const to=hand.cam.inverse(pos)
+  hand.edge=travel<.45?null:trackEdge([hand.start[0]+to[0]-hand.origin[0],hand.start[1]+to[1]-hand.origin[1]])
+  if(hand.edge?.ready)hand.move=hand.edge.move
+  const msg=hand.move?'Release to fold.':hand.edge?'Keep folding…':'Drag an outside edge inward.'
+  if(notice.textContent!==msg)notice.textContent=msg
+  if(!liveFrame)liveFrame=requestAnimationFrame(renderDrag)
+  return
+ }
+ if(travel<1.2){paint();return}
+ const label=align(pos)
  const to=hand.cam.inverse(pos)
- const move=puzzle?snapEdge(hand.start,to):[...hand.start,...to,hand.index]
- if(!move){paint();notice.textContent='Drag the outside paper into the shape.';return}
+ const move=[...hand.start,...to,hand.index]
  const result=settled(layers,move)
  if(!result||result.some(([p])=>area(p)<1e-9)||result.length>512){
   paint();notice.textContent=result?.length>512?'Too many panels. Undo or fold one panel.':'Keep the crease inside the paper.';return
  }
  hand.move=move
- if(puzzle&&!matchMedia('(prefers-reduced-motion:reduce)').matches){
-  const [a,b,u,v]=move
-  const len=Math.hypot(u-a,v-b)
-  const distance=((a-hand.start[0])*(u-a)+(b-hand.start[1])*(v-b))/len+len/2
-  const angle=Math.acos(clamp(1-Math.hypot(to[0]-hand.start[0],to[1]-hand.start[1])/distance,-1,1))
-  paint(hinge(layers,move,angle),angle,g,piece.style,hand.cam)
- }else paint(result,Math.PI,g,piece.style,hand.cam)
- if(puzzle){notice.textContent='Release to fold.';return}
+ paint(result,Math.PI,g,piece.style,hand.cam)
  notice.textContent=label||'Release to fold.'
  const dx=pos[0]-x,dy=pos[1]-y
  g.save();g.translate(x+dx/2,y+dy/2);g.rotate(Math.atan2(dy,dx))
@@ -278,9 +323,11 @@ sheet.onpointermove=e=>{
 sheet.onpointerup=sheet.onpointercancel=sheet.onlostpointercapture=e=>{
  if(hand?.id!==e.pointerId)return
  if(e.type==='pointerup')sheet.onpointermove(e)
- const move=hand.move;hand=null
- if(!move||e.type!=='pointerup'){if(e.type==='pointerup')melody(false);paint();sync(puzzle?(puzzle.hard?'Try folding closer to the gold shape.':'Try folding across a dashed line.'):'Drag across the sheet to make a crease.');return}
- layers=settled(layers,move);piece.moves.push(move);rustle();refresh()
+ cancelAnimationFrame(liveFrame);liveFrame=0
+ const {move,edge,cam}=hand,base=layers
+ hand=null
+ if(!move||e.type!=='pointerup'){if(e.type==='pointerup')melody(false);paint();sync(puzzle?(puzzle.hard?'Try folding closer to the gold shape.':'Try folding across a dashed line.'):'Drag across the sheet to make a crease.');finishDrag(base,edge,false,cam);return}
+ layers=settled(layers,move);piece.moves.push(move);rustle();refresh();finishDrag(base,edge,true,cam)
  if(finished()){
   celebrate(shapeStage,shapeBurst);melody(true);wins.add(challenges.indexOf(puzzle))
   try{localStorage.setItem(shapeKey,JSON.stringify([...wins]))}

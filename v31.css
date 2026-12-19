@@ -104,3 +104,27 @@ button{appearance:none;line-height:1.25;text-align:center;min-height:44px}
 #shapePicker{overflow:auto}
 #photoTip{font-size:13px;margin:6px 0 10px}
 #photoPreview{display:block;animation:none;filter:none;mix-blend-mode:normal;width:min(100%,40dvh);margin:auto;user-select:auto;-webkit-user-select:auto;-webkit-touch-callout:default}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior-y:contain}
+section{padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
+#sheet,#paper{touch-action:none;overscroll-behavior:contain}
+#shapePicker,#outputBox,#stylePanel,#vault,#menu{overflow-y:auto;overscroll-behavior:contain}
+#outputBox #photoTip{line-height:1.35;text-align:center}
+#outputBox .tools button{white-space:normal;line-height:1.2}
+@media(pointer:coarse){
+ #desk .tools button,#shapes,#game footer button,#game footer button.primary,.panel header button{min-height:44px}
+ #shapeGrid button{min-height:48px}
+}
+@media(max-width:360px){
+ section{padding-inline:12px}
+ #desk .tools button{font-size:12px;padding-inline:4px}
+ #levels{gap:6px}
+ #levels button span{font-size:13px}
+ #outputBox .tools button{padding-inline:4px}
+}
+@media(max-height:530px){
+ #desk,#home,#game{justify-content:flex-start;overflow:auto}
+ #game>*{flex-shrink:0}
+ #desk #shapeStage,#desk:has(#shapeRow:not([hidden])) #shapeStage,#game #board{width:min(76vw,64dvh);min-width:155px}
+ #desk{padding-top:0} #desk header{position:sticky;top:0;z-index:2;background:var(--theme,#f8f5f0);box-shadow:0 56px var(--theme,#f8f5f0)} #tabs{top:44px} #gallery{padding-top:0}
+ #home .bird img{width:24dvh}
+}
